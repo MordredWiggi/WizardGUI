@@ -34,3 +34,6 @@ def client(db):
     main = importlib.import_module("main")
     with TestClient(main.app) as test_client:
         yield test_client
+
+
+from browser import chromium, play, server  # noqa: E402,F401  (fixtures)

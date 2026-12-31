@@ -853,6 +853,7 @@ class GameView(QtWidgets.QWidget):
     request_save_plot = QtCore.pyqtSignal()
     request_home = QtCore.pyqtSignal()
     round_submitted = QtCore.pyqtSignal(object)  # RoundEvents
+    game_ended_early = QtCore.pyqtSignal()
     settings_changed = QtCore.pyqtSignal()
 
     def __init__(self, game: GameControl, parent=None):
@@ -996,12 +997,8 @@ class GameView(QtWidgets.QWidget):
         self.btn_round_done.clicked.connect(self._on_round_done)
         sidebar_layout.addWidget(self.btn_round_done)
 
-        # Aktions-Buttons
-        action_row = QtWidgets.QHBoxLayout()
-        action_row.setSpacing(6)
-
+        # Action buttons: two columns, so every label is readable in full
         self.btn_undo = self._make_action_btn(t("undo"), tooltip=t("tooltip_undo"))
-        self.btn_undo.setEnabled(False)
         self.btn_undo.clicked.connect(self._on_undo)
 
         self.btn_save = self._make_action_btn(t("save"), tooltip=t("tooltip_save"))
@@ -1013,9 +1010,18 @@ class GameView(QtWidgets.QWidget):
         self.btn_new = self._make_action_btn(t("new"), tooltip=t("tooltip_new"))
         self.btn_new.clicked.connect(self._on_new_game)
 
-        for btn in [self.btn_undo, self.btn_save, self.btn_home, self.btn_new]:
-            action_row.addWidget(btn)
-        sidebar_layout.addLayout(action_row)
+        self.btn_end_early = self._make_action_btn(t("end_early"))
+        self.btn_end_early.clicked.connect(self._on_end_early)
+
+        actions = QtWidgets.QGridLayout()
+        actions.setHorizontalSpacing(6)
+        actions.setVerticalSpacing(2)
+        actions.addWidget(self.btn_undo, 0, 0)
+        actions.addWidget(self.btn_save, 0, 1)
+        actions.addWidget(self.btn_home, 1, 0)
+        actions.addWidget(self.btn_new, 1, 1)
+        actions.addWidget(self.btn_end_early, 2, 0, 1, 2)
+        sidebar_layout.addLayout(actions)
 
         root.addWidget(sidebar)
 
@@ -1137,7 +1143,7 @@ class GameView(QtWidgets.QWidget):
     def _make_action_btn(text: str, tooltip: str = "") -> QtWidgets.QPushButton:
         btn = QtWidgets.QPushButton(text)
         btn.setObjectName("toolbar_btn")
-        btn.setMinimumHeight(36)
+        btn.setMinimumHeight(32)
         btn.setFlat(True)
         if tooltip:
             btn.setToolTip(tooltip)
@@ -1146,6 +1152,9 @@ class GameView(QtWidgets.QWidget):
     # ── Spiellogik ────────────────────────────────────────────────────────────
 
     def _on_round_done(self) -> None:
+        # A finished game is read-only: further rounds would corrupt the result.
+        if self.game.is_game_over:
+            return
         total_possible = self._effective_total()
 
         # Check if total bids equal total possible tricks (invalid game rule).
@@ -1175,12 +1184,9 @@ class GameView(QtWidgets.QWidget):
 
         bomb_played = self._is_anniversary and self.chk_bomb.isChecked()
         events = self.game.submit_round(results, bomb_played=bomb_played)
-        for card in self._player_cards:
-            card.reset_inputs()
-        self.chk_bomb.setChecked(False)
+        self._reset_entries()
         self._refresh_scores()
         self.canvas.redraw(self.game)
-        self.btn_undo.setEnabled(True)
         self.round_submitted.emit(events)
 
     def _on_undo(self) -> None:
@@ -1192,7 +1198,43 @@ class GameView(QtWidgets.QWidget):
             self.chk_bomb.setChecked(False)
             self._refresh_scores()
             self.canvas.redraw(self.game)
-            self.btn_undo.setEnabled(self.game.round_number > 0)
+
+    def _has_open_entries(self) -> bool:
+        """True when numbers were typed in for a round that isn't completed."""
+        for card in self._player_cards:
+            result = card.get_round_result()
+            if result.said or result.achieved or result.cloud:
+                return True
+        return self.chk_bomb.isChecked()
+
+    def _on_end_early(self) -> None:
+        """Finish the game now, after spelling out what that means."""
+        from dialogs import WarningDialog
+
+        game = self.game
+        if not game.can_end_early:
+            return
+        message = t(
+            "end_early_confirm",
+            n=game.round_number,
+            total=game.total_rounds,
+            pct=game.completion_percent,
+        )
+        if self._has_open_entries():
+            message += "\n\n" + t("end_early_open_entries", n=game.round_number + 1)
+        dlg = WarningDialog(
+            self, message, title=t("end_early_title"), ok_text=t("end_early_btn")
+        )
+        if not dlg.exec() or not game.end_early():
+            return
+        self._reset_entries()
+        self._refresh_scores()
+        self.game_ended_early.emit()
+
+    def _reset_entries(self) -> None:
+        for card in self._player_cards:
+            card.reset_inputs()
+        self.chk_bomb.setChecked(False)
 
     def _on_new_game(self) -> None:
         from dialogs import WarningDialog
@@ -1219,10 +1261,11 @@ class GameView(QtWidgets.QWidget):
         self.lbl_round_header.setText(
             t(
                 "round_header",
-                n=self.game.round_number + 1,
+                n=self.game.current_round_display,
                 total=self.game.total_rounds,
             )
         )
+        over = self.game.is_game_over
         leaders = list(self.game.leaders)
         deltas = self.game.last_deltas()
         dealer_idx = self.game.current_dealer_index
@@ -1233,8 +1276,25 @@ class GameView(QtWidgets.QWidget):
                 delta=deltas[i],
                 is_leader=(player in leaders),
             )
-            card.set_dealer(is_dealer=(i == dealer_idx), cards=cards)
+            card.set_dealer(is_dealer=(i == dealer_idx and not over), cards=cards)
+            card.setEnabled(not over)
         self._update_bid_counter()
+        self._update_actions()
+
+    def _update_actions(self) -> None:
+        """Offer only what is possible in the current state of the game."""
+        over = self.game.is_game_over
+        self.btn_round_done.setEnabled(not over)
+        self.btn_round_done.setText(t("game_finished") if over else t("complete_round"))
+        self.chk_bomb.setEnabled(not over)
+        self.lbl_bid_counter.setVisible(not over)
+        self.btn_undo.setEnabled(self.game.can_undo)
+        self.btn_end_early.setEnabled(self.game.can_end_early)
+        self.btn_end_early.setToolTip(
+            t("end_early_need_round")
+            if self.game.round_number == 0
+            else t("tooltip_end_early")
+        )
 
     def _update_bid_counter(self) -> None:
         """Recalculate and display total bids vs. total possible tricks."""
@@ -1299,7 +1359,6 @@ class GameView(QtWidgets.QWidget):
 
     def retranslate_ui(self) -> None:
         """Aktualisiert alle übersetzbaren UI-Texte (nach Sprach-/Themenwechsel)."""
-        self.btn_round_done.setText(t("complete_round"))
         self.btn_undo.setText(t("undo"))
         self.btn_undo.setToolTip(t("tooltip_undo"))
         self.btn_save.setText(t("save"))
@@ -1308,6 +1367,7 @@ class GameView(QtWidgets.QWidget):
         self.btn_home.setToolTip(t("tooltip_home"))
         self.btn_new.setText(t("new"))
         self.btn_new.setToolTip(t("tooltip_new"))
+        self.btn_end_early.setText(t("end_early"))
         self.btn_settings.setToolTip(t("tooltip_settings"))
         self.lbl_bid_warning.setText(t("bid_warning"))
         self.chk_bomb.setText(t("bomb_played"))
@@ -1355,4 +1415,3 @@ class GameView(QtWidgets.QWidget):
         self._setup_tab_order()
         self._refresh_scores()
         self.canvas.redraw(self.game)
-        self.btn_undo.setEnabled(self.game.round_number > 0)

@@ -181,11 +181,11 @@ Separate boards for **Standard**, **Multiplicative** and **25th Anniversary** ga
 
 ## Shared save format
 
-Both versions read and write the same JSON schema (`1.2`), so saves are cross-compatible — a game saved on desktop can be loaded on mobile and vice versa.
+Both versions read and write the same JSON schema (`1.3`), so saves are cross-compatible — a game saved on desktop can be loaded on mobile and vice versa.
 
 ```json
 {
-  "schema_version": "1.2",
+  "schema_version": "1.3",
   "meta": {
     "name": "Spieleabend_Freitag",
     "saved_at": "2025-04-12T20:15:30"
@@ -215,7 +215,9 @@ Both versions read and write the same JSON schema (`1.2`), so saves are cross-co
 - The other special cards (shapeshifter, dragon, fairy, werewolf, juggler) don't change the bookkeeping and need no entry.
 - In anniversary mode the "total bids must not equal tricks" rule is informational only (not blocking), and the made-tricks validation checks against `cards − (bomb ? 1 : 0)`.
 
-Files with schema `1.1` load unchanged (missing keys default to no special cards).
+**Games that were ended early** carry `"ended_early": true`. Such a game is final: it can't be continued or undone, and it is uploaded with `planned_rounds` so the server can scale the ELO changes to the share of rounds that was played. The key is omitted for all other games.
+
+Files with an older schema load unchanged (missing keys mean: no special cards, not ended early).
 
 Desktop save location: `~/.wizard_gui/games/`  
 Android save location: `<app documents>/wizard_gui/games/`
@@ -245,8 +247,8 @@ wizard_desktop/          ← entire folder, ignore it
 ### If you change the save format
 
 Both versions must be updated together whenever the JSON schema changes. The schema version string lives in:
-- Desktop: `wizard_desktop/save_manager.py` → `SCHEMA_VERSION = "1.1"`
-- Android: `wizard_flutter/lib/persistence/save_manager.dart` → `const _schemaVersion = '1.1'`
+- Desktop: `wizard_desktop/save_manager.py` → `SCHEMA_VERSION`
+- Android: `wizard_flutter/lib/persistence/save_manager.dart` → `_schemaVersion`
 
 Bump both in the same commit and update the example above.
 
@@ -270,6 +272,7 @@ Bump both in the same commit and update the example above.
 | Round event celebrations | ✅ | ✅ |
 | Tobi easter egg | ✅ | ✅ |
 | End-of-game podium | ✅ | ✅ |
+| End a game early (ELO scaled to rounds played) | ✅ | ✅ |
 | Dark / light theme | ✅ | ✅ |
 | 4 languages (de/en/fr/hi) | ✅ | ✅ |
 | Plot image export | ✅ | — |

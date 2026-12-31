@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../domain/game_control.dart' show isFinishedGame;
 import '../persistence/app_settings.dart';
 import '../persistence/save_manager.dart';
 import '../services/leaderboard_service.dart';
@@ -103,13 +104,10 @@ class _SetupScreenState extends State<SetupScreen> {
     }
     final game = data['game'] as Map?;
     final playersList = (game?['players'] as List?) ?? const [];
-    final numPlayers = playersList.length;
-    final roundNumber = (game?['round_number'] as int?) ?? 0;
-    final totalRounds = numPlayers == 0 ? 0 : 60 ~/ numPlayers;
     // Defensive: never offer to resume a finished game — that snapshot
     // should have been cleared when the last round was submitted, but old
     // files (or a process killed mid-cleanup) can leave one behind.
-    if (numPlayers > 0 && roundNumber >= totalRounds) {
+    if (game != null && isFinishedGame(game)) {
       await notifier.clearPaused();
       if (!mounted) return;
       setState(() {

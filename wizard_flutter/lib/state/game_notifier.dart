@@ -23,6 +23,10 @@ class GameNotifier extends ChangeNotifier {
   /// game with a group has been submitted; cleared at the start of each game.
   List<Map<String, dynamic>>? _lastEloDeltas;
 
+  /// The latest snapshot write, so ending a game can wait for it before the
+  /// snapshot is removed for good.
+  Future<void>? _pausedWrite;
+
   GameNotifier({SaveManager? saveManager})
     : _saveManager = saveManager ?? SaveManager();
 
@@ -66,6 +70,7 @@ class GameNotifier extends ChangeNotifier {
 
   void loadGame(GameControl game) {
     _game = game;
+    _lastEloDeltas = null;
     notifyListeners();
   }
 
@@ -101,8 +106,23 @@ class GameNotifier extends ChangeNotifier {
     return events;
   }
 
+  /// Finish the game with the current standings (see [GameControl.endEarly]).
+  /// Returns false when there is nothing to end.
+  bool endEarly() {
+    final game = _game;
+    if (game == null || !game.canEndEarly) return false;
+    _game = game.endEarly();
+    notifyListeners();
+    // Same as after the last round: the snapshot must be gone at once. A write
+    // from the round before may still be running and would bring it back, so
+    // clear again when that is done.
+    _saveManager.clearPausedSync();
+    _pausedWrite?.whenComplete(_saveManager.clearPaused);
+    return true;
+  }
+
   bool undoRound() {
-    if (_game == null || _game!.roundNumber == 0) return false;
+    if (_game == null || !_game!.canUndo) return false;
     _game = _game!.undoRound();
     notifyListeners();
     return true;
@@ -136,6 +156,7 @@ class GameNotifier extends ChangeNotifier {
   Future<void> loadFromFile(String filePath) async {
     final data = await _saveManager.loadGame(filePath);
     _game = GameControl.fromJson(data);
+    _lastEloDeltas = null;
     _currentSaveName = filePath.split('/').last.replaceAll('.json', '');
     notifyListeners();
   }
@@ -164,7 +185,9 @@ class GameNotifier extends ChangeNotifier {
       await _saveManager.clearPaused();
       return;
     }
-    await _saveManager.savePaused(_game!.toJson(), group: _activeGroup);
+    final write = _saveManager.savePaused(_game!.toJson(), group: _activeGroup);
+    _pausedWrite = write;
+    await write;
   }
 
   /// Synchronous backup save for app-lifecycle callbacks. Writes atomically
@@ -197,6 +220,7 @@ class GameNotifier extends ChangeNotifier {
       await _saveManager.clearPaused();
       return false;
     }
+    _lastEloDeltas = null;
     final group = data['group'];
     _activeGroup = group is Map ? Map<String, dynamic>.from(group) : null;
     await _saveManager.clearPaused();

@@ -78,6 +78,7 @@
     .btn.primary:hover:not(:disabled) { color: #0d0d1a; filter: brightness(1.08); }
     .btn.danger:hover:not(:disabled) { border-color: #e53935; color: #e53935; }
     .btn.wide { width: 100%; }
+    .btn.option { justify-content: flex-start; margin-top: 8px; }
     .btn.icon { padding: 8px; min-width: 44px; }
 
     .row { display: flex; gap: 8px; }
@@ -513,7 +514,7 @@
                 </div>
                 <button id="undoBtn" class="btn icon" onclick="undoRound()" title="{{ _('play_undo', lang) }}" aria-label="{{ _('play_undo', lang) }}">&#8617;</button>
                 <button class="btn icon" onclick="goHome()" title="{{ _('play_menu', lang) }}" aria-label="{{ _('play_menu', lang) }}">&#127968;</button>
-                <button class="btn icon" onclick="newGame()" title="{{ _('play_new', lang) }}" aria-label="{{ _('play_new', lang) }}">&#8635;</button>
+                <button id="optionsBtn" class="btn icon" onclick="openOptions()" title="{{ _('play_options', lang) }}" aria-label="{{ _('play_options', lang) }}" aria-haspopup="dialog">&#8943;</button>
             </div>
             <div class="tabs">
                 <button class="tab active" data-tab="players" onclick="setTab('players')">{{ _("play_tab_players", lang) }}</button>
@@ -560,7 +561,8 @@
         <h1 class="text-center text-wizard-gold text-2xl font-bold tracking-widest mb-1">
             &#127942; {{ _("play_podium_title", lang)|upper }}
         </h1>
-        <p id="podiumMode" class="text-center text-wizard-muted text-xs mb-5"></p>
+        <p id="podiumMode" class="text-center text-wizard-muted text-xs"></p>
+        <p id="podiumEarly" class="hint" style="text-align:center;min-height:1.2em;margin-bottom:16px"></p>
         <div id="podiumList"></div>
         <p id="podiumNote" class="hint" style="text-align:center;margin:16px 0"></p>
         <div class="row wrap">
@@ -617,11 +619,22 @@
     </div>
 </div>
 
+<!-- ══ Game options ════════════════════════════════════════════════════ -->
+<div id="optionsModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="optionsTitle">
+    <div class="modal" style="width:340px">
+        <h2 id="optionsTitle">{{ _("play_options", lang) }}</h2>
+        <button id="endEarlyBtn" class="btn wide option" onclick="endGameEarly()">&#127937;&nbsp;{{ _("play_end_early", lang) }}</button>
+        <p id="endEarlyHint" class="hint" style="margin-top:4px">{{ _("play_end_early_need_round", lang) }}</p>
+        <button class="btn wide option" onclick="newGame()">&#8635;&nbsp;{{ _("play_new", lang) }}</button>
+        <button class="btn wide" style="margin-top:16px" onclick="closeModal('optionsModal')">{{ _("play_close", lang) }}</button>
+    </div>
+</div>
+
 <!-- ══ Confirm modal ═══════════════════════════════════════════════════ -->
 <div id="confirmModal" class="modal-overlay">
     <div class="modal" style="width:340px">
-        <h2>{{ _("play_confirm_title", lang) }}</h2>
-        <p id="confirmText" style="color:#c8c8dd;font-size:0.9rem"></p>
+        <h2 id="confirmTitle"></h2>
+        <p id="confirmText" style="color:#c8c8dd;font-size:0.9rem;white-space:pre-line"></p>
         <div class="row" style="margin-top:16px">
             <button class="btn" style="flex:1" onclick="resolveConfirm(false)">{{ _("cancel", lang) }}</button>
             <button id="confirmOkBtn" class="btn primary" style="flex:1" onclick="resolveConfirm(true)"></button>
@@ -673,6 +686,13 @@ const T = {
     new_game:          {{ _("play_new", lang)|tojson }},
     proceed:           {{ _("play_resume_btn", lang)|tojson }},
     discard:           {{ _("play_discard_btn", lang)|tojson }},
+    confirm_title:     {{ _("play_confirm_title", lang)|tojson }},
+    end_title:         {{ _("play_end_early_title", lang)|tojson }},
+    end_confirm:       {{ _("play_end_early_confirm", lang)|tojson }},
+    end_open_entries:  {{ _("play_end_early_open_entries", lang)|tojson }},
+    end_btn:           {{ _("play_end_early_btn", lang)|tojson }},
+    ended_note:        {{ _("play_ended_early_note", lang)|tojson }},
+    ended_elo:         {{ _("play_ended_early_elo", lang)|tojson }},
     chart_empty:       {{ _("play_chart_empty", lang)|tojson }},
     chart_average:     {{ _("play_chart_average", lang)|tojson }},
     group_tab_empty:   {{ _("play_group_tab_empty", lang)|tojson }},
@@ -840,7 +860,8 @@ function jsonAsciiString(s) {
 
 // ── Game model (mirrors GameControl / Player from the app) ─────────────────
 // game = { mode, players: [{name, avatar, rounds: [{said, achieved, cloud?}]}],
-//          round, dealer0, group, startedAt, bombs: [bool per round] }
+//          round, dealer0, group, startedAt, bombs: [bool per round],
+//          endedEarly?: true once the players stopped before the last round }
 // "anniversary" mode (Jubiläumsedition): standard scoring plus the special
 // cards — the bomb destroys one trick (round has one trick fewer) and the
 // cloud forces one player's bid ±1 (stored per round as `cloud`).
@@ -872,8 +893,13 @@ let nameCheckGroupCode = null;
 function totalRounds(g)   { return g.players.length ? Math.floor(60 / g.players.length) : 0; }
 function cardsThisRound(g){ return g.round + 1; }
 function dealerIndex(g)   { return g.players.length ? (g.dealer0 + g.round) % g.players.length : 0; }
-function isGameOver(g)    { return g.round >= totalRounds(g); }
-function roundDisplay(g)  { return isGameOver(g) ? totalRounds(g) : g.round + 1; }
+function isGameOver(g)    { return !!g.endedEarly || g.round >= totalRounds(g); }
+function roundDisplay(g)  { return isGameOver(g) ? g.round : g.round + 1; }
+/** Share of the game that was played, as a whole percentage. */
+function completionPercent(g) {
+    const total = totalRounds(g);
+    return total ? Math.min(100, Math.floor((200 * g.round + total) / (2 * total))) : 100;
+}
 function isAnniversary(g) { return !!g && g.mode === "anniversary"; }
 
 /** Tricks actually distributed this round: the bomb destroys one. */
@@ -1007,6 +1033,8 @@ function buildSubmission(g, groupCode) {
         players: results,
     };
     if (groupCode) payload.group_code = groupCode;
+    // The server scales the ELO changes to the share of rounds that was played.
+    if (g.endedEarly) payload.planned_rounds = totalRounds(g);
     return payload;
 }
 
@@ -1074,8 +1102,11 @@ function showEvent(emoji, title, subtitle, color) {
     eventTimer = setTimeout(() => overlay.classList.remove("open"), 2600);
 }
 
+const MODALS = ["joinModal", "createModal", "optionsModal", "confirmModal"];
+
 let confirmResolve = null;
-function askConfirm(text, okLabel) {
+function askConfirm(text, okLabel, title) {
+    document.getElementById("confirmTitle").textContent = title || T.confirm_title;
     document.getElementById("confirmText").textContent = text;
     document.getElementById("confirmOkBtn").textContent = okLabel;
     document.getElementById("confirmModal").classList.add("open");
@@ -1286,7 +1317,7 @@ function refreshResumeBanner() {
         return;
     }
     // A finished game must never be offered for resuming.
-    if (paused.game.round >= Math.floor(60 / paused.game.players.length)) {
+    if (isGameOver(paused.game)) {
         clearPaused();
         banner.style.display = "none";
         return;
@@ -1348,6 +1379,7 @@ function goHome() {
 }
 
 async function newGame() {
+    closeModal("optionsModal");
     const ok = await askConfirm(T.new_confirm, T.new_game);
     if (!ok) return;
     clearPaused();
@@ -1376,7 +1408,11 @@ function renderGame() {
         fmt(T.round, { n: roundDisplay(game), total: totalRounds(game) });
     document.getElementById("dealerLabel").textContent =
         fmt(T.dealer_badge, { n: cards }) + " · " + (dealer ? dealer.name : "");
-    document.getElementById("undoBtn").disabled = game.round === 0;
+    // Once the game is over the podium is on its way and the result is being
+    // uploaded, so nothing may change any more.
+    const over = isGameOver(game);
+    document.getElementById("undoBtn").disabled = game.round === 0 || over;
+    document.getElementById("optionsBtn").disabled = over;
     document.getElementById("bombPill").style.display = isAnniversary(game) ? "" : "none";
     renderCards();
     if (currentTab === "chart") renderChart();
@@ -1635,7 +1671,7 @@ function handleEvents(events) {
             }
         }
     }
-    if (events.gameOver) finishGame();
+    if (events.gameOver) finishGame(2600);
 }
 
 /** Easter egg from the app: cheer Tobi up if he is near the bottom at 60%. */
@@ -1650,7 +1686,7 @@ function checkTobi() {
 }
 
 async function undoRound() {
-    if (!game || game.round === 0) return;
+    if (!game || game.round === 0 || isGameOver(game)) return;
     const ok = await askConfirm(T.undo_confirm, T.undo);
     if (!ok) return;
     game.players.forEach(p => p.rounds.pop());
@@ -1661,16 +1697,50 @@ async function undoRound() {
     renderGame();
 }
 
+// ── Game options ───────────────────────────────────────────────────────────
+
+function openOptions() {
+    if (!game || isGameOver(game)) return;
+    const canEnd = game.round > 0;
+    document.getElementById("endEarlyBtn").disabled = !canEnd;
+    document.getElementById("endEarlyHint").style.display = canEnd ? "none" : "";
+    document.getElementById("optionsModal").classList.add("open");
+}
+
+/** True when numbers were typed in for a round that isn't completed. */
+function hasOpenEntries() {
+    return entryBomb || entryBids.some(v => v) || entryMades.some(v => v) || entryClouds.some(v => v);
+}
+
+/** Stop before the last round: the current standings become the result. */
+async function endGameEarly() {
+    closeModal("optionsModal");
+    if (!game || game.round === 0 || isGameOver(game)) return;
+    let text = fmt(T.end_confirm, {
+        n: game.round, total: totalRounds(game), pct: completionPercent(game),
+    });
+    if (hasOpenEntries()) text += "\n\n" + fmt(T.end_open_entries, { n: game.round + 1 });
+    const ok = await askConfirm(text, T.end_btn, T.end_title);
+    if (!ok || !game || isGameOver(game)) return;
+    game.endedEarly = true;
+    clearPaused();
+    resetEntries();
+    renderGame();
+    finishGame(0);
+}
+
 // ── End of game: podium + upload ───────────────────────────────────────────
 
 let podiumData = null;
 
-function finishGame() {
+/** ``delay`` leaves time for the event animation of the last round. */
+function finishGame(delay) {
     const groupCode = game.group ? game.group.code : null;
     const payload = buildSubmission(game, groupCode);
     podiumData = {
         mode: game.mode,
         groupCode: groupCode,
+        note: endedEarlyNote(game, groupCode),
         rows: game.players
             .map(p => ({ name: p.name, avatar: p.avatar, score: currentScore(p) }))
             .sort((a, b) => b.score - a.score),
@@ -1684,7 +1754,13 @@ function finishGame() {
         if (!podiumData) return;
         renderPodium();
         showView("podium");
-    }, 2600);
+    }, delay);
+}
+
+function endedEarlyNote(g, groupCode) {
+    if (!g.endedEarly) return "";
+    const note = fmt(T.ended_note, { n: g.round, total: totalRounds(g) });
+    return groupCode ? note + " · " + fmt(T.ended_elo, { pct: completionPercent(g) }) : note;
 }
 
 async function postGame(payload) {
@@ -1764,6 +1840,7 @@ function renderPodium() {
         podiumData.mode === "multiplicative" ? T.mode_mult
         : podiumData.mode === "anniversary" ? T.mode_annv
         : T.mode_standard;
+    document.getElementById("podiumEarly").textContent = podiumData.note;
     document.getElementById("podiumList").innerHTML = podiumData.rows.map((row, i) => {
         const delta = eloFor(row.name);
         const badge = delta === null
@@ -2147,14 +2224,14 @@ async function confirmCreate() {
     });
 
     // Tapping the dimmed backdrop closes a modal; Escape does the same.
-    ["joinModal", "createModal", "confirmModal"].forEach(id => {
+    MODALS.forEach(id => {
         document.getElementById(id).addEventListener("click", e => {
             if (e.target.id === id) closeModal(id);
         });
     });
     document.addEventListener("keydown", e => {
         if (e.key !== "Escape") return;
-        ["joinModal", "createModal", "confirmModal"].forEach(id => {
+        MODALS.forEach(id => {
             if (document.getElementById(id).classList.contains("open")) closeModal(id);
         });
     });

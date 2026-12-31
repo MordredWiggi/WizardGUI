@@ -46,11 +46,12 @@ For **one finished game** with `n` players, every player `i` receives a rating
 change `Δ_i`. All quantities are scoped to the game's pool (group + mode).
 
 ```
-Δ_i = K_i · Core_i · M(n)   +   Hit_i   +   Ppr_i   +   Streak_i
+Δ_i = C · ( K_i · Core_i · M(n)   +   Hit_i   +   Ppr_i   +   Streak_i )
 R_i' = max(floor, R_i + Δ_i)
 ```
 
-The four summands in detail:
+`C` is the completion factor: 1 for a normal game, less when a game was ended
+early (see (g)). The four summands in detail:
 
 ### (a) Placement core `Core_i` — the heart of the system
 
@@ -159,6 +160,21 @@ K_i = k_base · (provisional_mult   if games_i < provisional_games
 
 New players (`games_i < provisional_games`) move faster with a larger K, so
 their rating finds its true level quickly; afterwards it stabilises.
+
+### (g) Completion factor `C` (games that were ended early)
+
+```
+C = rounds played / rounds planned        (1 for games played to the end)
+```
+
+Players can stop a game before its last round. The complete change of every
+player is then scaled by the share of rounds that was played: after 14 of 20
+rounds everyone gains or loses exactly 70 % of what the same standings would
+have been worth in a full game. The game still counts as one played game, and a
+win still extends the win streak.
+
+`games.planned_rounds` is only filled for games that were ended early. `NULL`
+means `C = 1`, so all games stored before this feature are unaffected.
 
 ### Lower clamp
 

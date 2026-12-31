@@ -24,3 +24,12 @@ from PyQt6 import QtWidgets  # noqa: E402
 def qapp():
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
     yield app
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """The leaderboard URL is the live server, so cut the wire in every test."""
+    import leaderboard_client
+
+    monkeypatch.setattr(leaderboard_client, "_get_json", lambda *a, **k: None)
+    monkeypatch.setattr(leaderboard_client, "_post_json", lambda *a, **k: None)

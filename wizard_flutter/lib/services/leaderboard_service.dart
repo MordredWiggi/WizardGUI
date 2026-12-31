@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:crypto/crypto.dart';
 
+import '../domain/game_control.dart' show plannedRounds;
+
 /// HTTP client for the Wizard Leaderboard API.
 /// Mirrors leaderboard_client.py from the desktop app.
 class LeaderboardService {
@@ -344,5 +346,9 @@ Map<String, dynamic> buildGameSubmission(
     'players': playerResults,
   };
   if (groupCode != null) payload['group_code'] = groupCode;
+  // The server scales the ELO changes to the share of rounds that was played.
+  if (gameData['ended_early'] == true) {
+    payload['planned_rounds'] = plannedRounds(gameData);
+  }
   return payload;
 }

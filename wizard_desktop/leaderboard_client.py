@@ -17,6 +17,8 @@ from typing import Optional
 
 from PyQt6 import QtCore
 
+from game_control import planned_rounds
+
 # ── Submission builder ───────────────────────────────────────────────────────
 
 
@@ -46,7 +48,6 @@ def build_game_submission(
     """Convert a local game dict into the payload expected by POST /api/games."""
     players = game_data.get("players", [])
     num_players = len(players)
-    total_rounds = 60 // num_players if num_players else 0
     game_mode = game_data.get("game_mode", "standard")
 
     player_results: list[dict] = []
@@ -111,6 +112,9 @@ def build_game_submission(
     }
     if group_code:
         payload["group_code"] = group_code
+    # The server scales the ELO changes to the share of rounds that was played.
+    if game_data.get("ended_early"):
+        payload["planned_rounds"] = planned_rounds(game_data)
     return payload
 
 

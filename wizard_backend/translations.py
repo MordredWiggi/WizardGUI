@@ -199,6 +199,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "play_evt_bow": "You have to stretch the bow far — {name}!",
         "play_evt_revenge": "Revenge lever engaged — {name}!",
         "play_evt_tobi": "It's all right {name}, the big rounds are still to come",
+        # Play: end a game early
+        "play_options": "Game options",
+        "play_close": "Close",
+        "play_end_early": "End game early",
+        "play_end_early_title": "End the game early?",
+        "play_end_early_confirm": "You have played {n} of {total} rounds. The current scores become the final result.\n\nEveryone gains or loses only {pct}% of the usual ELO. This can't be undone.",
+        "play_end_early_open_entries": "The numbers entered for round {n} are not completed and won't count.",
+        "play_end_early_btn": "End game",
+        "play_end_early_need_round": "Complete at least one round first.",
+        "play_ended_early_note": "Ended early after {n} of {total} rounds",
+        "play_ended_early_elo": "ELO changes count {pct}%",
     },
     "de": {
         # Nav
@@ -389,6 +400,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "play_evt_bow": "Man muss den Bogen weit spannen – {name}!",
         "play_evt_revenge": "Rachehebel zündet – {name}!",
         "play_evt_tobi": "Alles gut {name}, die dicken Runden kommen noch",
+        # Play: end a game early
+        "play_options": "Spieloptionen",
+        "play_close": "Schließen",
+        "play_end_early": "Vorzeitig beenden",
+        "play_end_early_title": "Spiel vorzeitig beenden?",
+        "play_end_early_confirm": "Ihr habt {n} von {total} Runden gespielt. Der aktuelle Punktestand wird zum Endergebnis.\n\nAlle gewinnen oder verlieren nur {pct} % der üblichen ELO. Das lässt sich nicht rückgängig machen.",
+        "play_end_early_open_entries": "Die Eingaben für Runde {n} sind nicht abgeschlossen und zählen nicht.",
+        "play_end_early_btn": "Spiel beenden",
+        "play_end_early_need_round": "Schließt zuerst mindestens eine Runde ab.",
+        "play_ended_early_note": "Vorzeitig beendet nach {n} von {total} Runden",
+        "play_ended_early_elo": "ELO-Änderungen zählen zu {pct} %",
     },
     "fr": {
         # Nav
@@ -577,6 +599,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "play_evt_bow": "Il faut bander l'arc très fort – {name} !",
         "play_evt_revenge": "Le levier de la revanche s'enclenche – {name} !",
         "play_evt_tobi": "Tout va bien {name}, les grosses manches arrivent encore",
+        # Play: end a game early
+        "play_options": "Options de la partie",
+        "play_close": "Fermer",
+        "play_end_early": "Terminer plus tôt",
+        "play_end_early_title": "Terminer la partie plus tôt ?",
+        "play_end_early_confirm": "Vous avez joué {n} manches sur {total}. Les scores actuels deviennent le résultat final.\n\nChacun ne gagne ou ne perd que {pct} % de l'ELO habituel. Cette action est irréversible.",
+        "play_end_early_open_entries": "Les valeurs saisies pour la manche {n} ne sont pas validées et ne compteront pas.",
+        "play_end_early_btn": "Terminer la partie",
+        "play_end_early_need_round": "Terminez d'abord au moins une manche.",
+        "play_ended_early_note": "Terminée plus tôt après {n} manches sur {total}",
+        "play_ended_early_elo": "Les variations d'ELO comptent à {pct} %",
     },
     "hi": {
         # Nav
@@ -765,5 +798,16 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "play_evt_bow": "धनुष को दूर तक खींचना पड़ता है – {name}!",
         "play_evt_revenge": "बदले का लीवर चालू – {name}!",
         "play_evt_tobi": "कोई बात नहीं {name}, बड़े राउंड अभी आने बाकी हैं",
+        # Play: end a game early
+        "play_options": "खेल विकल्प",
+        "play_close": "बंद करें",
+        "play_end_early": "खेल जल्दी समाप्त करें",
+        "play_end_early_title": "खेल जल्दी समाप्त करें?",
+        "play_end_early_confirm": "आपने {total} में से {n} राउंड खेले हैं। मौजूदा अंक ही अंतिम परिणाम बनेंगे।\n\nसभी को सामान्य ELO का केवल {pct}% ही मिलेगा या कटेगा। इसे वापस नहीं किया जा सकता।",
+        "play_end_early_open_entries": "राउंड {n} के लिए दर्ज संख्याएँ पूरी नहीं हुई हैं और गिनी नहीं जाएँगी।",
+        "play_end_early_btn": "खेल समाप्त करें",
+        "play_end_early_need_round": "पहले कम से कम एक राउंड पूरा करें।",
+        "play_ended_early_note": "{total} में से {n} राउंड के बाद जल्दी समाप्त",
+        "play_ended_early_elo": "ELO बदलाव {pct}% गिने जाते हैं",
     },
 }

@@ -4,6 +4,33 @@ import 'player.dart';
 import 'round_result.dart';
 import 'round_events.dart';
 
+/// Number of cards in the deck; the last round deals (almost) all of them.
+const int kDeckSize = 60;
+
+/// Rounds of a complete game with [numPlayers] players.
+int defaultTotalRounds(int numPlayers) =>
+    numPlayers <= 0 ? 0 : kDeckSize ~/ numPlayers;
+
+// The helpers below work on serialised games (the "game" part of a save file),
+// so save lists and uploads don't have to rebuild a full GameControl.
+
+/// Number of rounds a serialised game is meant to last.
+int plannedRounds(Map game) =>
+    defaultTotalRounds((game['players'] as List? ?? const []).length);
+
+/// True when a serialised game is over and must not be continued.
+bool isFinishedGame(Map game) {
+  if ((game['players'] as List? ?? const []).isEmpty) return false;
+  return game['ended_early'] == true ||
+      ((game['round_number'] as int?) ?? 0) >= plannedRounds(game);
+}
+
+/// Share of a game that was played, as a whole percentage (half rounds up).
+/// Integer arithmetic keeps the shown number identical on all platforms.
+int completionPercentOf(int roundsPlayed, int totalRounds) => totalRounds <= 0
+    ? 100
+    : min(100, (200 * roundsPlayed + totalRounds) ~/ (2 * totalRounds));
+
 /// Central model holding the complete state of one game.
 /// Mirrors Python GameControl class with immutable-style mutation.
 class GameControl {
@@ -17,12 +44,17 @@ class GameControl {
   /// classic modes.
   final List<bool> bombs;
 
+  /// Set when the players stopped before the last round. The game is final
+  /// from then on: no more rounds and no undo.
+  final bool endedEarly;
+
   GameControl({
     required List<Map<String, dynamic>> playerData,
     int? initialDealerIndex,
     this.gameMode = GameMode.standard,
   }) : roundNumber = 0,
        bombs = const [],
+       endedEarly = false,
        initialDealerIndex =
            initialDealerIndex ??
            (playerData.isEmpty ? 0 : Random().nextInt(playerData.length)),
@@ -42,6 +74,7 @@ class GameControl {
     required this.roundNumber,
     required this.initialDealerIndex,
     this.bombs = const [],
+    this.endedEarly = false,
   });
 
   // --- derived properties --------------------------------------------------
@@ -50,9 +83,17 @@ class GameControl {
   List<String> get playerNames => players.map((p) => p.name).toList();
 
   /// Total rounds = 60 ÷ num_players (Wizard rule).
-  int get totalRounds => numPlayers == 0 ? 0 : 60 ~/ numPlayers;
+  int get totalRounds => defaultTotalRounds(numPlayers);
 
-  bool get isGameOver => roundNumber >= totalRounds;
+  /// True when all rounds have been played or the game was ended early.
+  bool get isGameOver => endedEarly || roundNumber >= totalRounds;
+
+  /// At least one round is needed for a result.
+  bool get canEndEarly => roundNumber > 0 && !isGameOver;
+
+  bool get canUndo => roundNumber > 0 && !endedEarly;
+
+  int get completionPercent => completionPercentOf(roundNumber, totalRounds);
 
   int get currentDealerIndex =>
       numPlayers == 0 ? 0 : (initialDealerIndex + roundNumber) % numPlayers;
@@ -65,9 +106,9 @@ class GameControl {
 
   /// 1-indexed number of the round currently being played.
   /// Equals `roundNumber + 1` while the game is active (players are entering
-  /// bids for the next round), and `totalRounds` once the last round has been
-  /// submitted — so the UI never shows a round number greater than the total.
-  int get currentRoundDisplay => isGameOver ? totalRounds : roundNumber + 1;
+  /// bids for the next round), and the last round that was played once the game
+  /// is over — so the UI never shows a round that will not take place.
+  int get currentRoundDisplay => isGameOver ? roundNumber : roundNumber + 1;
 
   List<int> get roundIndices => List.generate(roundNumber + 1, (i) => i);
 
@@ -155,13 +196,27 @@ class GameControl {
 
   /// Returns updated game with last round reversed, or same game if no rounds.
   GameControl undoRound() {
-    if (roundNumber <= 0) return this;
+    if (!canUndo) return this;
     return GameControl._raw(
       gameMode: gameMode,
       players: players.map((p) => p.undoRound()).toList(),
       roundNumber: roundNumber - 1,
       initialDealerIndex: initialDealerIndex,
       bombs: bombs.isEmpty ? bombs : bombs.sublist(0, bombs.length - 1),
+    );
+  }
+
+  /// Finish the game with the current standings. This is final. Returns the
+  /// same game when there is nothing to end.
+  GameControl endEarly() {
+    if (!canEndEarly) return this;
+    return GameControl._raw(
+      gameMode: gameMode,
+      players: players,
+      roundNumber: roundNumber,
+      initialDealerIndex: initialDealerIndex,
+      bombs: bombs,
+      endedEarly: true,
     );
   }
 
@@ -173,6 +228,7 @@ class GameControl {
     'initial_dealer_index': initialDealerIndex,
     'game_mode': gameMode.toJson(),
     if (gameMode == GameMode.anniversary) 'bombs': bombs,
+    if (endedEarly) 'ended_early': true,
   };
 
   factory GameControl.fromJson(Map<String, dynamic> json) {
@@ -195,6 +251,7 @@ class GameControl {
       bombs: ((json['bombs'] as List?) ?? const [])
           .map((b) => b == true)
           .toList(),
+      endedEarly: json['ended_early'] == true,
     );
   }
 }

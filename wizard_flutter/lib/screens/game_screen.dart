@@ -19,6 +19,8 @@ import 'setup_screen.dart';
 import 'podium_screen.dart';
 import 'settings_screen.dart';
 
+enum _GameAction { endEarly, newGame }
+
 class GameScreen extends StatefulWidget {
   const GameScreen({super.key});
 
@@ -41,6 +43,9 @@ class _GameScreenState extends State<GameScreen>
   // collapsed to a slim row that only shows the tab icons. Defaults to
   // expanded so first-time users can still discover undo/save/home/etc.
   bool _menuCollapsed = false;
+  // True while the podium is on its way after the last round. The result is
+  // being uploaded by then, so nothing may change any more.
+  bool _finishing = false;
 
   @override
   void initState() {
@@ -324,30 +329,111 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void _scheduleGameOver() {
+    setState(() => _finishing = true);
     // Kick off leaderboard submission in parallel with the podium delay —
     // mirrors the desktop flow where the QThread worker runs alongside the
     // UI transition. Result is surfaced via a global SnackBar so it still
     // appears after we've navigated to the podium screen.
     _submitToLeaderboard();
 
-    Future.delayed(const Duration(milliseconds: 3200), () {
-      if (!mounted) return;
-      final notifier = context.read<GameNotifier>();
-      final game = notifier.game;
-      if (game == null) return;
-      final podium = [...game.players]
-        ..sort((a, b) => b.currentScore.compareTo(a.currentScore));
-      final entries = podium.map((p) => (p.name, p.currentScore)).toList();
-      // When no group was bound, the podium shows the "game not uploaded"
-      // reminder and offers to save locally.
-      final noGroup = notifier.activeGroup == null;
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) =>
-              PodiumScreen(podium: entries, offlineReminder: noGroup),
+    Future.delayed(const Duration(milliseconds: 3200), _openPodium);
+  }
+
+  void _openPodium() {
+    if (!mounted) return;
+    final notifier = context.read<GameNotifier>();
+    final game = notifier.game;
+    if (game == null) return;
+    final podium = [...game.players]
+      ..sort((a, b) => b.currentScore.compareTo(a.currentScore));
+    final entries = podium.map((p) => (p.name, p.currentScore)).toList();
+    // When no group was bound, the podium shows the "game not uploaded"
+    // reminder and offers to save locally.
+    final noGroup = notifier.activeGroup == null;
+    final note = _endedEarlyNote(game, withElo: !noGroup);
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => PodiumScreen(
+          podium: entries,
+          offlineReminder: noGroup,
+          note: note,
         ),
-      );
+      ),
+    );
+  }
+
+  /// Explains an early end on the podium; null for complete games.
+  String? _endedEarlyNote(GameControl game, {required bool withElo}) {
+    if (!game.endedEarly) return null;
+    final t = context.read<AppSettings>().t;
+    final note = t('ended_early_note', {
+      'n': game.roundNumber.toString(),
+      'total': game.totalRounds.toString(),
     });
+    if (!withElo) return note;
+    final elo = t('ended_early_elo', {
+      'pct': game.completionPercent.toString(),
+    });
+    return '$note\n$elo';
+  }
+
+  /// True when numbers were entered for a round that isn't completed.
+  bool get _hasOpenEntries =>
+      _bombPlayed ||
+      _bids.any((v) => v != 0) ||
+      _mades.any((v) => v != 0) ||
+      _clouds.any((v) => v != 0);
+
+  /// Stop before the last round: the current standings become the result.
+  Future<void> _onEndEarly() async {
+    final t = context.read<AppSettings>().t;
+    final notifier = context.read<GameNotifier>();
+    final game = notifier.game;
+    if (game == null || !game.canEndEarly) return;
+
+    var message = t('end_early_confirm', {
+      'n': game.roundNumber.toString(),
+      'total': game.totalRounds.toString(),
+      'pct': game.completionPercent.toString(),
+    });
+    if (_hasOpenEntries) {
+      final open = t('end_early_open_entries', {
+        'n': (game.roundNumber + 1).toString(),
+      });
+      message = '$message\n\n$open';
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(t('end_early_title')),
+        content: SingleChildScrollView(child: Text(message)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(t('cancel')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: kDanger),
+            child: Text(t('end_early_btn')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || !notifier.endEarly()) return;
+    notifier.autoSave();
+    _resetEntries();
+    _submitToLeaderboard();
+    _openPodium();
+  }
+
+  void _onGameAction(_GameAction action) {
+    switch (action) {
+      case _GameAction.endEarly:
+        _onEndEarly();
+      case _GameAction.newGame:
+        _onNewGame();
+    }
   }
 
   void _submitToLeaderboard() {
@@ -657,7 +743,7 @@ class _GameScreenState extends State<GameScreen>
                 IconButton(
                   icon: const Icon(Icons.undo, size: 22),
                   tooltip: t('undo'),
-                  onPressed: game.roundNumber > 0 ? _onUndo : null,
+                  onPressed: game.canUndo && !_finishing ? _onUndo : null,
                 ),
                 IconButton(
                   icon: const Icon(Icons.save_outlined, size: 22),
@@ -677,10 +763,32 @@ class _GameScreenState extends State<GameScreen>
                     MaterialPageRoute(builder: (_) => const SettingsScreen()),
                   ),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.refresh, size: 22),
-                  tooltip: t('new'),
-                  onPressed: _onNewGame,
+                // Labelled entries instead of more icons: these change or
+                // end the whole game, and the bar is full on small phones.
+                PopupMenuButton<_GameAction>(
+                  tooltip: t('game_menu'),
+                  enabled: !_finishing,
+                  onSelected: _onGameAction,
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: _GameAction.endEarly,
+                      enabled: game.canEndEarly,
+                      child: _MenuEntry(
+                        icon: Icons.flag_outlined,
+                        label: t('end_early'),
+                        hint: game.roundNumber == 0
+                            ? t('end_early_need_round')
+                            : null,
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: _GameAction.newGame,
+                      child: _MenuEntry(
+                        icon: Icons.refresh,
+                        label: t('new_game'),
+                      ),
+                    ),
+                  ],
                 ),
               ],
       ),
@@ -731,6 +839,36 @@ class _GameScreenState extends State<GameScreen>
           const MyGroupLeaderboardTab(),
         ],
       ),
+    );
+  }
+}
+
+/// One line of the game menu; [hint] says why an entry is not available.
+class _MenuEntry extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String? hint;
+
+  const _MenuEntry({required this.icon, required this.label, this.hint});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 20),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label),
+              if (hint != null)
+                Text(hint!, style: const TextStyle(fontSize: 11)),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -888,7 +1026,7 @@ class _Layer1 extends StatelessWidget {
                       : null,
                 ),
                 child: Text(
-                  t('complete_round'),
+                  t(game.isGameOver ? 'game_finished' : 'complete_round'),
                   style: const TextStyle(fontSize: 16),
                 ),
               ),

@@ -14,10 +14,14 @@ class PodiumScreen extends StatefulWidget {
   /// once the screen is visible and let the user save locally or discard.
   final bool offlineReminder;
 
+  /// Optional extra line, e.g. that the game was ended early.
+  final String? note;
+
   const PodiumScreen({
     super.key,
     required this.podium,
     this.offlineReminder = false,
+    this.note,
   });
 
   @override
@@ -206,92 +210,66 @@ class _PodiumScreenState extends State<PodiumScreen> {
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                t('game_over_title'),
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontSize: 28,
-                  letterSpacing: 2,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                t('podium_title'),
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: kLeader,
-                  fontSize: 20,
-                ),
-              ),
-              const SizedBox(height: 40),
-
-              // Podium entries (rank ≤ 3, may include ties)
-              ...topEntries.map((i) {
-                final (name, score) = widget.podium[i];
-                final r = ranks[i];
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
-                    children: [
-                      Text(rankEmoji(r), style: const TextStyle(fontSize: 32)),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Text(
-                          name,
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: r == 1
-                                ? kLeader
-                                : theme.textTheme.bodyLarge?.color,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        t('podium_points', {'pts': score.toString()}),
-                        style: TextStyle(
-                          fontSize: 16,
-                          color: r == 1 ? kLeader : kAccentDim,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      _eloBadge(eloByName[_normName(name)]),
-                    ],
+        // Centred while it fits; scrollable with many players on small phones.
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  t('game_over_title'),
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontSize: 28,
+                    letterSpacing: 2,
                   ),
-                );
-              }),
-
-              // Extra players beyond podium
-              if (restEntries.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                const Divider(),
+                ),
                 const SizedBox(height: 8),
-                ...restEntries.map((i) {
+                Text(
+                  t('podium_title'),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: kLeader,
+                    fontSize: 20,
+                  ),
+                ),
+                if (widget.note != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    widget.note!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 14, color: kTextDim),
+                  ),
+                ],
+                const SizedBox(height: 40),
+
+                // Podium entries (rank ≤ 3, may include ties)
+                ...topEntries.map((i) {
                   final (name, score) = widget.podium[i];
                   final r = ranks[i];
                   return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Row(
                       children: [
-                        Text(
-                          '$r.',
-                          style: const TextStyle(fontSize: 16, color: kTextDim),
-                        ),
-                        const SizedBox(width: 12),
+                        Text(rankEmoji(r), style: const TextStyle(fontSize: 32)),
+                        const SizedBox(width: 16),
                         Expanded(
                           child: Text(
                             name,
-                            style: const TextStyle(fontSize: 15),
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: r == 1
+                                  ? kLeader
+                                  : theme.textTheme.bodyLarge?.color,
+                            ),
                           ),
                         ),
                         Text(
-                          '$score',
-                          style: const TextStyle(
-                            fontSize: 15,
-                            color: kAccentDim,
+                          t('podium_points', {'pts': score.toString()}),
+                          style: TextStyle(
+                            fontSize: 16,
+                            color: r == 1 ? kLeader : kAccentDim,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                         _eloBadge(eloByName[_normName(name)]),
@@ -299,45 +277,82 @@ class _PodiumScreenState extends State<PodiumScreen> {
                     ),
                   );
                 }),
-              ],
 
-              const SizedBox(height: 48),
-              // Always offer to save the finished game locally so it can be
-              // re-opened later via the Setup screen's "saved games" list,
-              // mirroring the desktop app.
-              if (!widget.offlineReminder)
+                // Extra players beyond podium
+                if (restEntries.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  const Divider(),
+                  const SizedBox(height: 8),
+                  ...restEntries.map((i) {
+                    final (name, score) = widget.podium[i];
+                    final r = ranks[i];
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        children: [
+                          Text(
+                            '$r.',
+                            style: const TextStyle(fontSize: 16, color: kTextDim),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              name,
+                              style: const TextStyle(fontSize: 15),
+                            ),
+                          ),
+                          Text(
+                            '$score',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              color: kAccentDim,
+                            ),
+                          ),
+                          _eloBadge(eloByName[_normName(name)]),
+                        ],
+                      ),
+                    );
+                  }),
+                ],
+
+                const SizedBox(height: 48),
+                // Always offer to save the finished game locally so it can be
+                // re-opened later via the Setup screen's "saved games" list,
+                // mirroring the desktop app.
+                if (!widget.offlineReminder)
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _savedAfterFinish ? null : _onSaveAfterFinish,
+                      icon: Icon(
+                        _savedAfterFinish
+                            ? Icons.check_circle_outline
+                            : Icons.save_outlined,
+                        size: 18,
+                      ),
+                      label: Text(
+                        _savedAfterFinish
+                            ? t('offline_saved_ok')
+                            : t('offline_save_device'),
+                      ),
+                    ),
+                  ),
+                if (!widget.offlineReminder) const SizedBox(height: 12),
                 SizedBox(
                   width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: _savedAfterFinish ? null : _onSaveAfterFinish,
-                    icon: Icon(
-                      _savedAfterFinish
-                          ? Icons.check_circle_outline
-                          : Icons.save_outlined,
-                      size: 18,
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(context).pushAndRemoveUntil(
+                      MaterialPageRoute(builder: (_) => const SetupScreen()),
+                      (_) => false,
                     ),
-                    label: Text(
-                      _savedAfterFinish
-                          ? t('offline_saved_ok')
-                          : t('offline_save_device'),
+                    child: Text(
+                      t('podium_close'),
+                      style: const TextStyle(fontSize: 16),
                     ),
                   ),
                 ),
-              if (!widget.offlineReminder) const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.of(context).pushAndRemoveUntil(
-                    MaterialPageRoute(builder: (_) => const SetupScreen()),
-                    (_) => false,
-                  ),
-                  child: Text(
-                    t('podium_close'),
-                    style: const TextStyle(fontSize: 16),
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

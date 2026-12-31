@@ -54,7 +54,10 @@ def init_db() -> None:
             game_mode   TEXT    NOT NULL,
             num_players INTEGER NOT NULL,
             played_at   TEXT    NOT NULL,
-            group_id    INTEGER REFERENCES groups(id)
+            group_id    INTEGER REFERENCES groups(id),
+            -- Rounds the game was meant to last. Only set for games that were
+            -- ended early; NULL = played to the end (counts in full).
+            planned_rounds INTEGER
         );
         CREATE TABLE IF NOT EXISTS results (
             game_id      INTEGER NOT NULL REFERENCES games(id),
@@ -106,6 +109,9 @@ def init_db() -> None:
         db.execute(
             "ALTER TABLE games ADD COLUMN group_id INTEGER REFERENCES groups(id)"
         )
+    # Idempotent migration: games that were ended early remember their length.
+    if "planned_rounds" not in cols:
+        db.execute("ALTER TABLE games ADD COLUMN planned_rounds INTEGER")
     # Seed the ELO config row with defaults on first run.
     if db.execute("SELECT 1 FROM elo_config WHERE id = 1").fetchone() is None:
         db.execute(
@@ -294,7 +300,7 @@ def _fetch_pool_games(
     """All games of one pool (group + mode) with their results, chronological."""
     rows = db.execute(
         """
-        SELECT g.id AS game_id,
+        SELECT g.id AS game_id, g.planned_rounds,
                r.player_id, r.rank, r.correct_bids, r.total_rounds, r.final_score
         FROM games   g
         JOIN results r ON r.game_id = g.id
@@ -309,7 +315,11 @@ def _fetch_pool_games(
     for row in rows:
         gid = row["game_id"]
         if gid not in games:
-            games[gid] = {"game_id": gid, "players": []}
+            games[gid] = {
+                "game_id": gid,
+                "planned_rounds": row["planned_rounds"],
+                "players": [],
+            }
             order.append(gid)
         games[gid]["players"].append(
             {
@@ -434,8 +444,12 @@ def submit_game(
     played_at: str,
     player_results: list[dict],
     group_id: Optional[int] = None,
+    planned_rounds: Optional[int] = None,
 ) -> dict:
     """Insert a completed game and update the ELO ratings of its pool.
+
+    ``planned_rounds`` is given for games that were ended early: their rating
+    changes are scaled down to the share of rounds that was played.
 
     Returns ``{"created": bool, "elo": [...]}``. ``created`` is False when the
     game_hash already exists (duplicate); in that case the previously computed
@@ -452,9 +466,9 @@ def submit_game(
             return {"created": False, "elo": payload}
 
         cursor = db.execute(
-            "INSERT INTO games (game_hash, game_mode, num_players, played_at, group_id) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (game_hash, game_mode, num_players, played_at, group_id),
+            "INSERT INTO games (game_hash, game_mode, num_players, played_at, "
+            "group_id, planned_rounds) VALUES (?, ?, ?, ?, ?, ?)",
+            (game_hash, game_mode, num_players, played_at, group_id, planned_rounds),
         )
         game_id = cursor.lastrowid
 

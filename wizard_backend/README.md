@@ -69,6 +69,16 @@ sudo journalctl -u wizard-leaderboard -f
 sudo systemctl restart wizard-leaderboard
 ```
 
+## Tests
+
+```bash
+pip install -r requirements.txt pytest httpx playwright PyQt6
+python -m playwright install chromium
+python -m pytest tests -q
+```
+
+The browser tests are skipped when Playwright is not installed.
+
 ## API endpoints
 
 ### Games
@@ -137,7 +147,8 @@ CREATE TABLE games (
     game_mode   TEXT NOT NULL DEFAULT 'standard',
     num_players INTEGER NOT NULL,
     played_at   TEXT NOT NULL,
-    group_id    INTEGER REFERENCES groups(id)   -- NULL = ungrouped game
+    group_id    INTEGER REFERENCES groups(id),  -- NULL = ungrouped game
+    planned_rounds INTEGER              -- only set for games ended early
 );
 
 CREATE TABLE results (
@@ -190,6 +201,8 @@ tab.
 
 - **Full documentation of the formula and implementation:** [`ELO_SYSTEM.md`](ELO_SYSTEM.md)
 - `POST /api/games` additionally returns `elo` (per-player rating change).
+- Games that were ended early are sent with `planned_rounds`. Their rating
+  changes are scaled to the share of rounds that was played.
 - `GET /api/leaderboard/group/{code}` includes an `elo` field per player.
 - New tables: `elo_config`, `player_ratings`, `game_elo_deltas` (migrated
   automatically on startup).

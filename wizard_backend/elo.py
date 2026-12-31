@@ -22,6 +22,8 @@ Key properties of the formula:
     player above the table mean gets a positive contribution, every player at
     or below contributes nothing (they are never penalised for these stats).
   - The win-streak bonus is an additive reward, on top of the above.
+  - A game that was ended early counts proportionally: the whole change is
+    multiplied by the share of rounds that were actually played.
   - Ratings are clamped to a floor (never below it).
 
 See ELO_SYSTEM.md for the full human-readable explanation.
@@ -103,13 +105,30 @@ def normalize_config(raw: Optional[dict]) -> dict:
 # ── Core maths ──────────────────────────────────────────────────────────────
 
 
+def completion_factor(rounds_played: int, planned_rounds: Optional[int]) -> float:
+    """Share of a game that was actually played, between 0 and 1.
+
+    ``planned_rounds`` is only stored for games that were ended early. ``None``
+    means the game was played to its end and counts in full.
+    """
+    if not planned_rounds or planned_rounds <= 0:
+        return 1.0
+    return max(0.0, min(1.0, rounds_played / planned_rounds))
+
+
 def _expected(rating_i: float, rating_j: float, d: float) -> float:
     """Probability that player i finishes above player j (logistic ELO)."""
     return 1.0 / (1.0 + 10.0 ** ((rating_j - rating_i) / d))
 
 
-def compute_game_deltas(players: list[dict], config: dict) -> list[dict]:
+def compute_game_deltas(
+    players: list[dict], config: dict, completion: float = 1.0
+) -> list[dict]:
     """Compute the rating change for every player of a single finished game.
+
+    ``completion`` is the share of planned rounds that was played (see
+    :func:`completion_factor`). It scales the complete change of every player,
+    so a game stopped after 70 % of its rounds moves ratings by 70 %.
 
     ``players`` is a list of dicts (order is preserved in the output). Each entry
     holds the player's per-game result **and** their rating state *before* this
@@ -234,7 +253,7 @@ def compute_game_deltas(players: list[dict], config: dict) -> list[dict]:
         else:
             streak_term = 0.0
 
-        delta = placement + hit_term + ppr_term + streak_term
+        delta = (placement + hit_term + ppr_term + streak_term) * completion
         rating_after = rating_i + delta
         if rating_after < floor:
             rating_after = floor
@@ -259,8 +278,10 @@ def replay_pool(games_sorted: list[dict], config: dict) -> tuple[dict, list[dict
     ``games_sorted`` must already be sorted chronologically (played_at, then id).
     Each game is::
 
-        {"game_id": int, "players": [ {player_id, rank, correct_bids,
-                                       total_rounds, final_score}, ... ]}
+        {"game_id": int,
+         "planned_rounds": int | None,   # only set when ended early
+         "players": [ {player_id, rank, correct_bids,
+                       total_rounds, final_score}, ... ]}
 
     Returns ``(ratings, deltas)`` where:
       - ``ratings`` maps player_id -> {"rating", "games", "streak"} (final state)
@@ -291,7 +312,9 @@ def replay_pool(games_sorted: list[dict], config: dict) -> tuple[dict, list[dict
                 }
             )
 
-        for r in compute_game_deltas(players, cfg):
+        rounds_played = max((p["total_rounds"] for p in players), default=0)
+        completion = completion_factor(rounds_played, game.get("planned_rounds"))
+        for r in compute_game_deltas(players, cfg, completion):
             ratings[r["player_id"]] = {
                 "rating": r["rating_after"],
                 "games": r["games_after"],

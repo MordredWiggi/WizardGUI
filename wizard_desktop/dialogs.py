@@ -40,6 +40,26 @@ from app_settings import t, get_theme
 # ── Hilfsfunktion ─────────────────────────────────────────────────────────────
 
 
+def _text_color() -> str:
+    """Main text colour that stays readable in the active theme."""
+    return TEXT_MAIN_L if get_theme() == "light" else TEXT_MAIN
+
+
+def _wrapped_label(text: str, style: str, width: int) -> QtWidgets.QLabel:
+    """Word-wrapped label that reserves its full height.
+
+    Qt underestimates the height of wrapped labels in nested layouts, which cuts
+    off the first line of longer messages.
+    """
+    label = QtWidgets.QLabel(text)
+    label.setWordWrap(True)
+    label.setStyleSheet(style)
+    label.setFixedWidth(width)
+    label.ensurePolished()
+    label.setMinimumHeight(label.heightForWidth(width))
+    return label
+
+
 def _sep() -> QtWidgets.QFrame:
     line = QtWidgets.QFrame()
     line.setFrameShape(QtWidgets.QFrame.Shape.HLine)
@@ -64,9 +84,17 @@ class ThemedDialog(QtWidgets.QDialog):
 
 
 class WarningDialog(ThemedDialog):
-    def __init__(self, parent: QtWidgets.QWidget, message: str) -> None:
+    def __init__(
+        self,
+        parent: QtWidgets.QWidget,
+        message: str,
+        title: Optional[str] = None,
+        ok_text: Optional[str] = None,
+    ) -> None:
+        """``title`` and ``ok_text`` replace the generic defaults, so a decision
+        with consequences can name what will happen."""
         super().__init__(parent)
-        self.setWindowTitle(t("warning_title"))
+        self.setWindowTitle(title or t("warning_title"))
         self.setMinimumWidth(360)
 
         layout = QtWidgets.QVBoxLayout(self)
@@ -76,10 +104,10 @@ class WarningDialog(ThemedDialog):
         icon_row = QtWidgets.QHBoxLayout()
         icon_lbl = QtWidgets.QLabel("⚠️")
         icon_lbl.setStyleSheet("font-size: 32px; background: transparent;")
-        msg_lbl = QtWidgets.QLabel(message)
-        msg_lbl.setWordWrap(True)
-        msg_lbl.setStyleSheet(
-            f"color: {TEXT_MAIN}; font-size: 15px; line-height: 1.5; background: transparent;"
+        msg_lbl = _wrapped_label(
+            message,
+            f"color: {_text_color()}; font-size: 15px; background: transparent;",
+            width=380,
         )
         icon_row.addWidget(icon_lbl, 0, QtCore.Qt.AlignmentFlag.AlignTop)
         icon_row.addWidget(msg_lbl, 1)
@@ -90,7 +118,7 @@ class WarningDialog(ThemedDialog):
         btn_box = QtWidgets.QHBoxLayout()
         btn_box.addStretch()
         self.btn_cancel = QtWidgets.QPushButton(t("cancel"))
-        self.btn_ok = QtWidgets.QPushButton(t("proceed"))
+        self.btn_ok = QtWidgets.QPushButton(ok_text or t("proceed"))
         self.btn_ok.setObjectName("danger")
         self.btn_cancel.clicked.connect(self.reject)
         self.btn_ok.clicked.connect(self.accept)
@@ -524,11 +552,14 @@ class PodiumDialog(ThemedDialog):
     # window listens and persists the finished game to disk.
     save_requested = QtCore.pyqtSignal()
 
-    def __init__(self, parent: QtWidgets.QWidget, players_sorted: list) -> None:
+    def __init__(
+        self, parent: QtWidgets.QWidget, players_sorted: list, note: str = ""
+    ) -> None:
         """
         Parameters
         ----------
         players_sorted : list of (name, score) tuples, sorted descending by score.
+        note : optional extra line, e.g. that the game was ended early.
         """
         super().__init__(parent)
         self.setWindowTitle(t("podium_title"))
@@ -553,6 +584,15 @@ class PodiumDialog(ThemedDialog):
         )
         subtitle.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(subtitle)
+
+        if note:
+            note_lbl = QtWidgets.QLabel(note)
+            note_lbl.setObjectName("podium_note")
+            note_lbl.setStyleSheet(
+                f"font-size: 13px; color: {TEXT_DIM}; background: transparent;"
+            )
+            note_lbl.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+            layout.addWidget(note_lbl)
 
         layout.addWidget(_sep())
 
@@ -598,7 +638,7 @@ class PodiumDialog(ThemedDialog):
 
             name_lbl = QtWidgets.QLabel(name)
             name_lbl.setStyleSheet(
-                f"font-size: {size}; font-weight: 600; color: {TEXT_MAIN}; background: transparent;"
+                f"font-size: {size}; font-weight: 600; color: {_text_color()}; background: transparent;"
             )
 
             score_lbl = QtWidgets.QLabel(t("podium_points", pts=score))
@@ -796,7 +836,7 @@ class MigrationProgressDialog(ThemedDialog):
 
         self._label = QtWidgets.QLabel(t("migration_progress", done=0, total=total))
         self._label.setStyleSheet(
-            f"font-size: 14px; color: {TEXT_MAIN}; background: transparent;"
+            f"font-size: 14px; color: {_text_color()}; background: transparent;"
         )
         layout.addWidget(self._label)
 
@@ -1731,7 +1771,7 @@ class OfflineGameReminderDialog(ThemedDialog):
         msg = QtWidgets.QLabel(t("offline_reminder_message"))
         msg.setWordWrap(True)
         msg.setStyleSheet(
-            f"font-size: 14px; color: {TEXT_MAIN}; line-height: 1.5; background: transparent;"
+            f"font-size: 14px; color: {_text_color()}; line-height: 1.5; background: transparent;"
         )
         layout.addWidget(msg)
 

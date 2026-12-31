@@ -89,6 +89,9 @@ class GameSubmission(BaseModel):
     played_at: str
     players: list[PlayerResult]
     group_code: str | None = None  # optional 4-digit group code
+    # Only sent for games that were ended early: the number of rounds the game
+    # was meant to last. ELO changes are scaled to the share actually played.
+    planned_rounds: int | None = Field(default=None, ge=1, le=60)
 
 
 class GroupCreate(BaseModel):
@@ -154,6 +157,7 @@ def submit_game(game: GameSubmission) -> dict:
         played_at=game.played_at,
         player_results=[p.model_dump() for p in game.players],
         group_id=group_id,
+        planned_rounds=game.planned_rounds,
     )
     # ``elo`` carries the per-player rating change for this game (empty list for
     # games without a group). It is returned for both new and duplicate

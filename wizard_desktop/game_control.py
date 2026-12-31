@@ -22,6 +22,46 @@ GAME_MODE_ANNIVERSARY = "anniversary"
 
 
 # ---------------------------------------------------------------------------
+# Game length
+# ---------------------------------------------------------------------------
+
+DECK_SIZE = 60
+
+
+def default_total_rounds(num_players: int) -> int:
+    """Rounds of a complete game: the deck is dealt out in the last one."""
+    return DECK_SIZE // num_players if num_players > 0 else 0
+
+
+# The helpers below work on serialised games (the "game" part of a save file),
+# so save lists and uploads don't have to rebuild a full GameControl.
+
+
+def planned_rounds(game_data: dict) -> int:
+    """Number of rounds a serialised game is meant to last."""
+    return default_total_rounds(len(game_data.get("players") or []))
+
+
+def is_finished(game_data: dict) -> bool:
+    """True when a serialised game is over and must not be continued."""
+    if not game_data.get("players"):
+        return False
+    return bool(game_data.get("ended_early")) or (
+        (game_data.get("round_number") or 0) >= planned_rounds(game_data)
+    )
+
+
+def completion_percent(rounds_played: int, total_rounds: int) -> int:
+    """Share of a game that was played, as a whole percentage (half rounds up).
+
+    Integer arithmetic keeps the shown number identical on all platforms.
+    """
+    if total_rounds <= 0:
+        return 100
+    return min(100, (200 * rounds_played + total_rounds) // (2 * total_rounds))
+
+
+# ---------------------------------------------------------------------------
 # Value objects
 # ---------------------------------------------------------------------------
 
@@ -207,6 +247,9 @@ class GameControl:
             for p in player_data
         ]
         self.round_number: int = 0
+        # Set when the players stopped before the last round. The game is final
+        # from then on: no more rounds and no undo.
+        self.ended_early: bool = False
         # Jubiläumsedition: one entry per completed round — True when the bomb
         # was played, i.e. one trick of that round counted for nobody.
         self.bombs: List[bool] = []
@@ -229,14 +272,30 @@ class GameControl:
     @property
     def total_rounds(self) -> int:
         """Total number of rounds in the game (round 0 doesn't count)."""
-        if self.num_players == 0:
-            return 0
-        return 60 // self.num_players
+        return default_total_rounds(self.num_players)
 
     @property
     def is_game_over(self) -> bool:
-        """True when all rounds have been played."""
-        return self.round_number >= self.total_rounds
+        """True when all rounds have been played or the game was ended early."""
+        return self.ended_early or self.round_number >= self.total_rounds
+
+    @property
+    def current_round_display(self) -> int:
+        """Round shown in the header: the running one, or the last one played."""
+        return self.round_number if self.is_game_over else self.round_number + 1
+
+    @property
+    def can_end_early(self) -> bool:
+        """At least one round is needed for a result."""
+        return self.round_number > 0 and not self.is_game_over
+
+    @property
+    def can_undo(self) -> bool:
+        return self.round_number > 0 and not self.ended_early
+
+    @property
+    def completion_percent(self) -> int:
+        return completion_percent(self.round_number, self.total_rounds)
 
     @property
     def current_dealer_index(self) -> int:
@@ -337,8 +396,15 @@ class GameControl:
             huge_loss_delta=min_delta if huge_loss_player else 0,
         )
 
+    def end_early(self) -> bool:
+        """Finish the game with the current standings. This is final."""
+        if not self.can_end_early:
+            return False
+        self.ended_early = True
+        return True
+
     def undo_round(self) -> bool:
-        if self.round_number > 0:
+        if self.can_undo:
             for player in self.players:
                 player.undo_round()
             if self.bombs:
@@ -358,6 +424,8 @@ class GameControl:
         }
         if self.game_mode == GAME_MODE_ANNIVERSARY:
             d["bombs"] = list(self.bombs)
+        if self.ended_early:
+            d["ended_early"] = True
         return d
 
     @classmethod
@@ -382,4 +450,5 @@ class GameControl:
                     player.apply_round(result)
         game.round_number = data["round_number"]
         game.bombs = [bool(b) for b in data.get("bombs", [])]
+        game.ended_early = bool(data.get("ended_early", False))
         return game

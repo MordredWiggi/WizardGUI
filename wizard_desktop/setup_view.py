@@ -33,6 +33,7 @@ from game_control import (
     GAME_MODE_STANDARD,
     GAME_MODE_MULTIPLICATIVE,
     GAME_MODE_ANNIVERSARY,
+    is_finished,
 )
 
 AVATARS = [
@@ -939,13 +940,10 @@ class SetupView(QtWidgets.QWidget):
             return
         game = data.get("game") or {}
         players_list = game.get("players", []) or []
-        num_players = len(players_list)
-        round_number = game.get("round_number", 0) or 0
-        total_rounds = 0 if num_players == 0 else 60 // num_players
         # Defensive: never offer to resume a finished game — that snapshot
         # should have been cleared when the last round was submitted, but
         # old files (or a process killed mid-cleanup) can leave one behind.
-        if num_players > 0 and round_number >= total_rounds:
+        if is_finished(game):
             self._save_manager.clear_paused()
             self._resume_panel.setVisible(False)
             return

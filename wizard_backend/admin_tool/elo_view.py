@@ -92,6 +92,13 @@ def ensure_elo_schema(backend) -> None:
     Idempotent.
     """
     backend.executescript(_ENSURE_ELO_SCHEMA_SQL)
+    # Games that were ended early remember how long they were meant to last.
+    columns = {
+        row["name"]
+        for row in backend.query("SELECT name FROM pragma_table_info('games')")
+    }
+    if columns and "planned_rounds" not in columns:
+        backend.executescript("ALTER TABLE games ADD COLUMN planned_rounds INTEGER;")
 
 
 class EloView(BaseView):
@@ -295,6 +302,7 @@ class EloView(BaseView):
             """
             SELECT g.id AS game_id, g.group_id AS group_id,
                    g.game_mode AS game_mode,
+                   g.planned_rounds AS planned_rounds,
                    r.player_id AS player_id, r.rank AS rank,
                    r.correct_bids AS correct_bids, r.total_rounds AS total_rounds,
                    r.final_score AS final_score
@@ -314,7 +322,11 @@ class EloView(BaseView):
             pool = pools.setdefault(key, [])
             game = pool[-1] if pool and pool[-1]["game_id"] == row["game_id"] else None
             if game is None:
-                game = {"game_id": row["game_id"], "players": []}
+                game = {
+                    "game_id": row["game_id"],
+                    "planned_rounds": row["planned_rounds"],
+                    "players": [],
+                }
                 pool.append(game)
             game["players"].append(
                 {

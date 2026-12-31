@@ -17,7 +17,7 @@ from typing import Optional
 
 from PyQt6 import QtCore, QtWidgets, QtGui
 
-from game_control import GameControl, RoundEvents
+from game_control import GameControl, RoundEvents, is_finished
 from save_manager import SaveManager, SAVE_DIR
 from style import (
     ACCENT,
@@ -116,10 +116,6 @@ class MainWindow(QtWidgets.QMainWindow):
                 return
             self._save_manager.clear_paused()
             self._setup_view.refresh_resume_state()
-        # Clear ELO deltas from any previous game so they don't leak into the
-        # podium of the next one.
-        self._last_elo_deltas = []
-
         self._active_group = group  # may be None for load-game paths
         self._game = GameControl(player_data, game_mode=game_mode)
         # Persist immediately so the game is recoverable even if the app
@@ -142,6 +138,10 @@ class MainWindow(QtWidgets.QMainWindow):
     def _show_game_view(self) -> None:
         assert self._game is not None
 
+        # Clear ELO deltas from any previous game so they don't leak into the
+        # podium of this one, no matter if it is new, resumed or loaded.
+        self._last_elo_deltas = []
+
         if self._game_view is not None:
             self._stack.removeWidget(self._game_view)
             self._game_view.deleteLater()
@@ -153,6 +153,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._game_view.request_save_plot.connect(self._on_save_plot)
         self._game_view.request_home.connect(self._on_home)
         self._game_view.round_submitted.connect(self._on_round_submitted)
+        self._game_view.game_ended_early.connect(self._on_game_ended_early)
         self._game_view.settings_changed.connect(self._on_settings_changed)
         self._stack.addWidget(self._game_view)
         self._stack.setCurrentWidget(self._game_view)
@@ -355,6 +356,13 @@ class MainWindow(QtWidgets.QMainWindow):
             self._submit_to_leaderboard()
             QtCore.QTimer.singleShot(0, self._show_podium)
 
+    def _on_game_ended_early(self) -> None:
+        """The players stopped before the last round: same ending as usual."""
+        self._save_manager.clear_paused()
+        self._setup_view.refresh_resume_state()
+        self._submit_to_leaderboard()
+        self._show_podium()
+
     def _check_tobi_message(self, events: RoundEvents) -> bool:
         """Check if we should show the special Tobi message. Returns True if shown."""
         if not self._game:
@@ -407,7 +415,9 @@ class MainWindow(QtWidgets.QMainWindow):
             key=lambda x: x[1],
             reverse=True,
         )
-        self._podium_dlg = PodiumDialog(self, players_sorted)
+        self._podium_dlg = PodiumDialog(
+            self, players_sorted, note=self._ended_early_note()
+        )
         self._podium_dlg.save_requested.connect(self._on_podium_save)
         # If the leaderboard response already arrived, render it immediately.
         if self._last_elo_deltas:
@@ -417,6 +427,19 @@ class MainWindow(QtWidgets.QMainWindow):
                 self._on_new_game()
         finally:
             self._podium_dlg = None
+
+    def _ended_early_note(self) -> str:
+        """Explains an early end on the podium; empty for complete games."""
+        if not self._game or not self._game.ended_early:
+            return ""
+        note = t(
+            "ended_early_note",
+            n=self._game.round_number,
+            total=self._game.total_rounds,
+        )
+        if self._active_group is not None:
+            note += "\n" + t("ended_early_elo", pct=self._game.completion_percent)
+        return note
 
     def _on_podium_save(self) -> None:
         """Persist the finished game from the podium with an automatic name."""
@@ -621,11 +644,7 @@ class MainWindow(QtWidgets.QMainWindow):
                     payload = json.load(fh)
                 game = payload.get("game", {})
                 players = game.get("players", [])
-                num_players = len(players)
-                if num_players < 2:
-                    continue
-                total_rounds = 60 // num_players
-                if game.get("round_number", 0) == total_rounds:
+                if len(players) >= 2 and is_finished(game):
                     completed.append((fp, payload))
             except Exception:
                 continue
