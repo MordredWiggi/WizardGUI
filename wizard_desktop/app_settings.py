@@ -12,7 +12,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from changelog import APP_VERSION
+
 _SETTINGS_FILE = Path.home() / ".wizard_gui_settings.json"
+_DATA_DIR = Path.home() / ".wizard_gui"  # created by every version so far
 _DEFAULT_LANGUAGE = "de"
 _DEFAULT_THEME = "dark"
 _LEADERBOARD_URL = "https://play-wizard.de"
@@ -45,12 +48,16 @@ _settings: dict = {
     "custom_rules": [],
     # The first-run tour is shown once per device, also across updates.
     "tutorial_done": False,
+    # Newest version whose changes were shown. None: updated from a version
+    # that didn't record this yet.
+    "last_seen_version": None,
 }
 
 
 def load_settings() -> None:
     """Lädt Einstellungen aus der JSON-Datei (sofern vorhanden)."""
     global _settings
+    first_run = not _SETTINGS_FILE.exists() and not _DATA_DIR.exists()
     if _SETTINGS_FILE.exists():
         try:
             with open(_SETTINGS_FILE, "r", encoding="utf-8") as f:
@@ -66,6 +73,9 @@ def load_settings() -> None:
         _settings["custom_event_messages"] = cem
     for k in EVENT_KEYS:
         cem.setdefault(k, "")
+    # On a new device nothing is "new": only later updates are announced.
+    if first_run:
+        set_last_seen_version(APP_VERSION)
 
 
 def save_settings() -> None:
@@ -169,6 +179,15 @@ def is_tutorial_done() -> bool:
 
 def set_tutorial_done() -> None:
     _settings["tutorial_done"] = True
+    save_settings()
+
+
+def get_last_seen_version() -> str | None:
+    return _settings.get("last_seen_version")
+
+
+def set_last_seen_version(version: str) -> None:
+    _settings["last_seen_version"] = version
     save_settings()
 
 

@@ -36,6 +36,7 @@ from style import (
     apply_titlebar_theme,
 )
 from app_settings import t, get_theme
+from changelog import APP_VERSION
 
 # ── Hilfsfunktion ─────────────────────────────────────────────────────────────
 
@@ -485,15 +486,25 @@ class SettingsDialog(ThemedDialog):
         layout.addWidget(btn_rules)
 
         # ── Tutorial ───────────────────────────────────────────────────────
+        help_row = QtWidgets.QHBoxLayout()
         self.btn_tutorial = QtWidgets.QPushButton(t("tour_replay"))
-        self.btn_tutorial.setMinimumHeight(38)
         self.btn_tutorial.clicked.connect(self._on_tutorial)
-        layout.addWidget(self.btn_tutorial)
+        self.btn_news = QtWidgets.QPushButton(t("news_open"))
+        self.btn_news.clicked.connect(self._on_news)
+        for button in (self.btn_tutorial, self.btn_news):
+            button.setMinimumHeight(38)
+            help_row.addWidget(button, 1)
+        layout.addLayout(help_row)
 
         layout.addWidget(_sep())
 
         # ── Buttons ────────────────────────────────────────────────────────
         btn_row = QtWidgets.QHBoxLayout()
+        version_lbl = QtWidgets.QLabel(t("news_version", v=APP_VERSION))
+        version_lbl.setStyleSheet(
+            f"font-size: 12px; color: {TEXT_DIM}; background: transparent;"
+        )
+        btn_row.addWidget(version_lbl)
         btn_row.addStretch()
         btn_apply = QtWidgets.QPushButton(t("apply"))
         btn_apply.setObjectName("primary")
@@ -554,6 +565,12 @@ class SettingsDialog(ThemedDialog):
                 t("warning_title"),
                 "Der Browser konnte nicht geöffnet werden.\n\n" + _RULES_URL,
             )
+
+    def _on_news(self) -> None:
+        """The complete history, for looking something up later."""
+        from whats_new import CHANGELOG, WhatsNewDialog
+
+        WhatsNewDialog(self, CHANGELOG).exec()
 
     def _on_tutorial(self) -> None:
         """Keep the changes made here, then let the caller start the tour."""

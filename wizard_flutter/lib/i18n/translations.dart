@@ -239,6 +239,10 @@ const Map<String, Map<String, String>> kTranslations = {
     'tour_skip': 'Überspringen',
     'tour_finish': 'Los geht\'s',
     'tour_replay': 'Tutorial ansehen',
+    // What's new
+    'news_title': 'Das ist neu',
+    'news_close': 'Alles klar',
+    'news_version': 'Version {v}',
   },
   'en': {
     'app_title': '🃏 WIZARD',
@@ -467,6 +471,10 @@ const Map<String, Map<String, String>> kTranslations = {
     'tour_skip': 'Skip tour',
     'tour_finish': 'Let\'s play',
     'tour_replay': 'Show tutorial',
+    // What's new
+    'news_title': 'What\'s new',
+    'news_close': 'Got it',
+    'news_version': 'Version {v}',
   },
   'fr': {
     'app_title': '🃏 WIZARD',
@@ -697,6 +705,10 @@ const Map<String, Map<String, String>> kTranslations = {
     'tour_skip': 'Passer',
     'tour_finish': 'C\'est parti',
     'tour_replay': 'Voir le tutoriel',
+    // What's new
+    'news_title': 'Nouveautés',
+    'news_close': 'Compris',
+    'news_version': 'Version {v}',
   },
   'hi': {
     'app_title': '🃏 WIZARD',
@@ -925,6 +937,10 @@ const Map<String, Map<String, String>> kTranslations = {
     'tour_skip': 'छोड़ें',
     'tour_finish': 'चलिए खेलें',
     'tour_replay': 'ट्यूटोरियल देखें',
+    // What's new
+    'news_title': 'नया क्या है',
+    'news_close': 'ठीक है',
+    'news_version': 'संस्करण {v}',
   },
 };
 

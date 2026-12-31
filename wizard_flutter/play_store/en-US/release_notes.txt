@@ -1,3 +1,5 @@
-• Updated for Android 17
-• Refreshed the build for better compatibility with the newest Android devices
-• No changes to gameplay or your saved games
+• End a game early: ELO then counts for the share of rounds played
+• Remove a player who has to leave early
+• Short tutorial to get started
+• See at a glance what's new after every update
+• Fixed: a new game no longer overwrites a loaded save

@@ -46,11 +46,13 @@ from dialogs import (
 from app_settings import (
     t,
     get_theme,
+    get_last_seen_version,
     get_leaderboard_url,
     is_tutorial_done,
     resolve_event_message,
 )
 from tutorial import Tutorial
+from whats_new import WhatsNewDialog, mark_as_seen, releases_since
 
 MIGRATION_MARKER = Path.home() / ".wizard_gui" / ".migration_done"
 
@@ -100,7 +102,11 @@ class MainWindow(QtWidgets.QMainWindow):
     # ── Startup and tutorial ─────────────────────────────────────────────────
 
     def _run_startup(self) -> None:
-        """First the tour on a new device, then questions about old games."""
+        """News after an update, the tour on a new device, then old games."""
+        news = releases_since(get_last_seen_version())
+        if news:
+            WhatsNewDialog(self, news).exec()
+        mark_as_seen()
         if is_tutorial_done():
             self._check_saved_games()
         else:

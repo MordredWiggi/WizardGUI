@@ -1,3 +1,5 @@
-• Mise à jour pour Android 17
-• Build actualisé pour une meilleure compatibilité avec les appareils Android les plus récents
-• Aucun changement dans le jeu ni dans vos parties enregistrées
+• Terminer une partie plus tôt : l'ELO compte alors au prorata des manches jouées
+• Retirer un joueur qui doit partir plus tôt
+• Un court tutoriel pour bien commencer
+• Après chaque mise à jour, les nouveautés en un coup d'œil
+• Corrigé : une nouvelle partie n'écrase plus une sauvegarde chargée

@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wizard_flutter/domain/game_control.dart';
 import 'package:wizard_flutter/domain/game_mode.dart';
 import 'package:wizard_flutter/domain/round_result.dart';
+import 'package:wizard_flutter/i18n/changelog.dart';
 import 'package:wizard_flutter/persistence/app_settings.dart';
 import 'package:wizard_flutter/persistence/save_manager.dart';
 import 'package:wizard_flutter/state/game_notifier.dart';
@@ -124,7 +125,11 @@ class TestApp {
     String language = 'en',
     Map<String, Object> prefs = const {},
   }) async {
-    SharedPreferences.setMockInitialValues({'language': language, ...prefs});
+    SharedPreferences.setMockInitialValues({
+      'language': language,
+      'last_seen_version': kAppVersion,
+      ...prefs,
+    });
     final settings = AppSettings();
     await settings.load();
     final disk = MemorySaveManager();

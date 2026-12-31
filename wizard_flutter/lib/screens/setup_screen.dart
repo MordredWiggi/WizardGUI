@@ -17,6 +17,7 @@ import 'game_screen.dart';
 import 'settings_screen.dart';
 import 'pending_sync_dialog.dart';
 import 'tutorial_screen.dart';
+import 'whats_new_dialog.dart';
 
 const List<String> _kAvatars = [
   '🧙‍♂️',
@@ -85,12 +86,15 @@ class _SetupScreenState extends State<SetupScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _runStartup());
   }
 
-  /// Everything that may open a window by itself, one after the other: first
-  /// the tour on a new device, then the offer to sync offline-queued games.
+  /// Everything that may open a window by itself, one after the other: news
+  /// after an update, the tour on a new device, then the offer to sync
+  /// offline-queued games.
   /// The default state is intentionally "no group selected" — so the user can
   /// play offline immediately without a server round-trip.
   Future<void> _runStartup() async {
     if (!mounted || TourTargets.isActive(context)) return;
+    await showNewsAfterUpdate(context);
+    if (!mounted) return;
     if (!context.read<AppSettings>().tutorialDone) {
       await Navigator.of(context).push(TutorialScreen.route());
       if (!mounted) return;

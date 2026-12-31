@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../persistence/app_settings.dart';
+import '../i18n/changelog.dart';
 import '../i18n/translations.dart';
 import 'tutorial_screen.dart';
+import 'whats_new_dialog.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -94,6 +96,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Navigator.of(context).push(TutorialScreen.route()),
             icon: const Icon(Icons.school_outlined, size: 18),
             label: Text(t('tour_replay')),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => showWhatsNew(context, kChangelog),
+            icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+            label: Text(t('news_title')),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            t('news_version', {'v': kAppVersion}),
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
           ),
 
           const SizedBox(height: 28),

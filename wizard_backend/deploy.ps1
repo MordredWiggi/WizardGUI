@@ -98,6 +98,7 @@ $items = @(
     "database.py",
     "elo.py",
     "translations.py",
+    "changelog.py",
     "requirements.txt",
     "templates",
     "ELO_SYSTEM.md"

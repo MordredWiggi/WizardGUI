@@ -9,6 +9,8 @@ import time
 
 import pytest
 
+from changelog import APP_VERSION
+
 
 @pytest.fixture(scope="session")
 def chromium():
@@ -55,10 +57,11 @@ class PlayPage:
         page.on("pageerror", lambda error: self.errors.append(str(error)))
 
     def open(self, lang: str = "en", returning: bool = True) -> None:
-        """Open the page; ``returning`` visitors have seen the tour before."""
+        """Open the page; ``returning`` visitors know the tour and this version."""
         if returning:
             self.page.add_init_script(
-                "localStorage.setItem('wizardPlay.tutorialDone', 'true')"
+                "localStorage.setItem('wizardPlay.tutorialDone', 'true');"
+                f"localStorage.setItem('wizardPlay.lastSeenVersion', '\"{APP_VERSION}\"');"
             )
         self.page.goto(f"{self.base_url}/play?lang={lang}")
 

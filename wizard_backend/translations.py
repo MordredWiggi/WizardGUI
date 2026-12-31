@@ -246,6 +246,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "play_tour_skip": "Skip tour",
         "play_tour_finish": "Let's play",
         "play_tour_replay": "Show tutorial",
+        # Play: what's new
+        "play_news_title": "What's new",
+        "play_news_close": "Got it",
+        "play_news_version": "Version {v}",
     },
     "de": {
         # Nav
@@ -483,6 +487,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "play_tour_skip": "Überspringen",
         "play_tour_finish": "Los geht's",
         "play_tour_replay": "Tutorial ansehen",
+        # Play: what's new
+        "play_news_title": "Das ist neu",
+        "play_news_close": "Alles klar",
+        "play_news_version": "Version {v}",
     },
     "fr": {
         # Nav
@@ -718,6 +726,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "play_tour_skip": "Passer",
         "play_tour_finish": "C'est parti",
         "play_tour_replay": "Voir le tutoriel",
+        # Play: what's new
+        "play_news_title": "Nouveautés",
+        "play_news_close": "Compris",
+        "play_news_version": "Version {v}",
     },
     "hi": {
         # Nav
@@ -953,5 +965,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "play_tour_skip": "छोड़ें",
         "play_tour_finish": "चलिए खेलें",
         "play_tour_replay": "ट्यूटोरियल देखें",
+        # Play: what's new
+        "play_news_title": "नया क्या है",
+        "play_news_close": "ठीक है",
+        "play_news_version": "संस्करण {v}",
     },
 }

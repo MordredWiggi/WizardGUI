@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'persistence/app_settings.dart';
+import 'persistence/save_manager.dart';
 import 'state/game_notifier.dart';
 import 'theme/app_theme.dart';
 import 'screens/setup_screen.dart';
@@ -10,7 +11,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   final settings = AppSettings();
-  await settings.load();
+  await settings.load(usedBefore: SaveManager.usedBefore);
 
   runApp(
     MultiProvider(

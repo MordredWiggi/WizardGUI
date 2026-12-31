@@ -44,7 +44,7 @@ upload, dependency install, and the service restart in one go:
 
 Settings (SSH key path, host, etc.) are read from `deploy.config.json`. The
 script's whitelist already includes every runtime file (`main.py`,
-`database.py`, `elo.py`, `translations.py`, `requirements.txt`, `templates/`,
+`database.py`, `elo.py`, `translations.py`, `changelog.py`, `requirements.txt`, `templates/`,
 `ELO_SYSTEM.md`). The production DB at `/data/leaderboard.db` is **never**
 touched — the deploy only writes to `~/wizard-leaderboard/` and `*.db` files
 are explicitly stripped from the upload staging area. Schema migrations in
@@ -133,7 +133,10 @@ under `wizardPlay.pending` and can be retried from the setup screen.
 
 First-time visitors see a short tour that highlights the real page with a
 sample game. `wizardPlay.tutorialDone` remembers that it was completed or
-skipped; a link at the bottom of the setup screen shows it again.
+skipped; a link at the bottom of the setup screen shows it again. Returning
+visitors see once what has changed since `wizardPlay.lastSeenVersion`. The texts
+are in `changelog.py`, which is generated (see "Releasing a new version" in the
+main README).
 
 ## Database schema
 

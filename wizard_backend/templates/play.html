@@ -382,6 +382,11 @@
     }
     .textlink:hover { color: #c9a84c; }
 
+    .news-list h3 { color: #c9a84c; font-size: 0.9rem; font-weight: 700; margin-top: 14px; }
+    .news-list h3:first-child { margin-top: 0; }
+    .news-list ul { list-style: disc; margin: 6px 0 0; padding-left: 1.2em; }
+    .news-list li { color: #e8e8f0; font-size: 0.9rem; line-height: 1.45; margin-top: 4px; }
+
     /* ── Tutorial: everything but the current target is dimmed ────────── */
     .tour { position: fixed; inset: 0; z-index: 80; display: none; }
     .tour.open { display: block; }
@@ -540,6 +545,8 @@
 
         <p style="text-align:center;margin-top:18px">
             <button id="tourReplay" type="button" class="textlink" onclick="startTour()">&#127891;&nbsp;{{ _("play_tour_replay", lang) }}</button>
+            &middot;
+            <button id="newsOpen" type="button" class="textlink" onclick="openNews(CHANGELOG)">&#10024;&nbsp;{{ _("play_news_title", lang) }} ({{ app_version }})</button>
         </p>
     </section>
 
@@ -703,6 +710,15 @@
     </div>
 </div>
 
+<!-- ══ What's new ══════════════════════════════════════════════════════ -->
+<div id="newsModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="newsTitle">
+    <div class="modal">
+        <h2 id="newsTitle">{{ _("play_news_title", lang) }}</h2>
+        <div id="newsList" class="news-list"></div>
+        <button id="newsClose" class="btn primary wide" style="margin-top:16px" onclick="closeModal('newsModal')">{{ _("play_news_close", lang) }}</button>
+    </div>
+</div>
+
 <!-- ══ Tutorial ════════════════════════════════════════════════════════ -->
 <div id="tour" class="tour" role="dialog" aria-modal="true" aria-labelledby="tourTitle" aria-describedby="tourText">
     <div id="tourHole" class="tour-hole"></div>
@@ -828,6 +844,7 @@ const T = {
         actions: [{{ _("play_tour_actions_title", lang)|tojson }}, {{ _("play_tour_actions_text", lang)|tojson }}],
         done: [{{ _("play_tour_done_title", lang)|tojson }}, {{ _("play_tour_done_text", lang)|tojson }}],
     },
+    news_version:      {{ _("play_news_version", lang)|tojson }},
     evt_leader:        {{ _("play_evt_leader", lang)|tojson }},
     evt_leader_sub:    {{ _("play_evt_leader_sub", lang)|tojson }},
     evt_fire:          {{ _("play_evt_fire", lang)|tojson }},
@@ -864,6 +881,11 @@ const KEY_PAUSED  = "wizardPlay.paused";
 const KEY_PENDING = "wizardPlay.pending";
 const KEY_KNOWN   = "wizardPlay.knownGroups";
 const KEY_TOUR    = "wizardPlay.tutorialDone";
+const KEY_VERSION = "wizardPlay.lastSeenVersion";
+
+const APP_VERSION = {{ app_version|tojson }};
+// Newest first: [{ version, changes: [text] }], already in the page's language.
+const CHANGELOG = {{ changelog|tojson }};
 
 const LS = {
     get(key, fallback) {
@@ -1256,7 +1278,7 @@ function showEvent(emoji, title, subtitle, color) {
     eventTimer = setTimeout(() => overlay.classList.remove("open"), 2600);
 }
 
-const MODALS = ["joinModal", "createModal", "optionsModal", "removeModal", "confirmModal"];
+const MODALS = ["joinModal", "createModal", "optionsModal", "removeModal", "newsModal", "confirmModal"];
 
 let confirmResolve = null;
 function askConfirm(text, okLabel, title) {
@@ -1277,6 +1299,7 @@ function resolveConfirm(value) {
 function closeModal(id) {
     document.getElementById(id).classList.remove("open");
     if (id === "confirmModal") resolveConfirm(false);
+    if (id === "newsModal") onNewsClosed();
 }
 
 // ── Setup screen ───────────────────────────────────────────────────────────
@@ -2392,6 +2415,57 @@ async function confirmCreate() {
     btn.disabled = false;
 }
 
+// ── What's new ─────────────────────────────────────────────────────────────
+
+/** "1.10.0" is newer than "1.9.0". Unreadable or missing counts as oldest. */
+function isNewer(version, than) {
+    const parse = v => /^\d+(\.\d+)*$/.test(v || "") ? v.split(".").map(Number) : [];
+    const a = parse(version), b = parse(than);
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+        const x = i < a.length ? a[i] : -1, y = i < b.length ? b[i] : -1;
+        if (x !== y) return x > y;
+    }
+    return false;
+}
+
+/** Everything that changed since the last visit, across skipped versions. */
+function releasesSince(lastSeen, releases) {
+    return releases.filter(r => isNewer(r.version, lastSeen));
+}
+
+/** True when this browser has never stored anything for the game. */
+function isFirstVisit() {
+    try {
+        return !Object.keys(localStorage).some(key => key.startsWith("wizardPlay."));
+    } catch (e) { return true; }
+}
+
+function openNews(releases) {
+    document.getElementById("newsList").innerHTML = releases.map(r =>
+        "<h3>" + esc(fmt(T.news_version, { v: r.version })) + "</h3>" +
+        "<ul>" + r.changes.map(c => "<li>" + esc(c) + "</li>").join("") + "</ul>"
+    ).join("");
+    document.getElementById("newsModal").classList.add("open");
+    document.getElementById("newsClose").focus();
+}
+
+function onNewsClosed() {
+    markVersionSeen();
+    if (!LS.get(KEY_TOUR, false)) startTour();
+}
+
+/** Never go back, e.g. when an older copy of the page is served. */
+function markVersionSeen() {
+    if (isNewer(APP_VERSION, LS.get(KEY_VERSION, null))) LS.set(KEY_VERSION, APP_VERSION);
+}
+
+/** News after an update first, then the tour for everybody who hasn't seen it.
+ *  On a first visit nothing is "new", so there is only the tour. */
+function runStartup() {
+    const news = isFirstVisit() ? [] : releasesSince(LS.get(KEY_VERSION, null), CHANGELOG);
+    if (news.length) openNews(news); else onNewsClosed();
+}
+
 // ── Tutorial ───────────────────────────────────────────────────────────────
 // Highlights the real page, filled with sample players and a sample game. What
 // was there before is put aside and restored at the end. The full-screen layer
@@ -2634,7 +2708,7 @@ function onTourKey(e) {
 
     window.addEventListener("resize", placeTour);
     window.addEventListener("scroll", placeTour, { passive: true });
-    if (!LS.get(KEY_TOUR, false)) startTour();
+    runStartup();
 })();
 </script>
 {% endblock %}

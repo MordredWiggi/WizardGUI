@@ -55,6 +55,17 @@ class SaveManager {
   /// or on startGame).
   Directory? _cachedSaveDir;
 
+  /// Whether the app has run on this device before. Every version so far has
+  /// created the save folder on its first start, so ask before using it.
+  static Future<bool> usedBefore() async {
+    try {
+      final docs = await getApplicationDocumentsDirectory();
+      return Directory('${docs.path}/wizard_gui').exists();
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<Directory> get _saveDir async {
     if (_cachedSaveDir != null) return _cachedSaveDir!;
     final docs = await getApplicationDocumentsDirectory();

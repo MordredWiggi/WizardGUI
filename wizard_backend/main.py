@@ -31,6 +31,7 @@ from pydantic import BaseModel, Field, field_validator
 from typing import Optional
 
 import database as db
+from changelog import APP_VERSION, CHANGELOG
 from translations import LANGUAGE_NAMES, TRANSLATIONS
 
 app = FastAPI(title="Wizard Leaderboard")
@@ -335,7 +336,19 @@ def play_page(request: Request, lang: str = "en") -> HTMLResponse:
     return templates.TemplateResponse(
         request,
         "play.html",
-        {"active_page": "play", "lang": lang, "language_names": LANGUAGE_NAMES},
+        {
+            "active_page": "play",
+            "lang": lang,
+            "language_names": LANGUAGE_NAMES,
+            "app_version": APP_VERSION,
+            "changelog": [
+                {
+                    "version": release["version"],
+                    "changes": [c.get(lang, c["en"]) for c in release["changes"]],
+                }
+                for release in CHANGELOG
+            ],
+        },
     )
 
 

@@ -1,3 +1,5 @@
-• Für Android 17 aktualisiert
-• Build aktualisiert für bessere Kompatibilität mit den neuesten Android-Geräten
-• Keine Änderungen am Spiel oder an gespeicherten Partien
+• Spiel vorzeitig beenden: ELO zählt dann anteilig zu den gespielten Runden
+• Spieler entfernen, wenn jemand früher gehen muss
+• Kurzes Tutorial für den Einstieg
+• Nach jedem Update siehst du auf einen Blick, was neu ist
+• Fehler behoben: Ein neues Spiel überschreibt keinen geladenen Spielstand mehr

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../i18n/changelog.dart';
 import '../i18n/translations.dart';
 
 /// Keys used by the event overlay – mirrors EVENT_KEYS in the desktop app.
@@ -54,6 +55,7 @@ class AppSettings extends ChangeNotifier {
   static const _keyCustomMessages = 'custom_event_messages';
   static const _keyCustomRules = 'custom_rules';
   static const _keyTutorialDone = 'tutorial_done';
+  static const _keyLastSeenVersion = 'last_seen_version';
   // Persisted list of every group the user has previously joined or created.
   // Used to autofill the code in the join dialog when they reselect that
   // group — never to pre-select a group at app startup.
@@ -70,6 +72,7 @@ class AppSettings extends ChangeNotifier {
   Map<String, String> _customMessages = {for (final k in kEventKeys) k: ''};
   List<CustomMessageRule> _customRules = [];
   bool _tutorialDone = false;
+  String? _lastSeenVersion;
   // Most-recent-first list of groups the user has previously joined or
   // created. Each entry is a map with at least {id, name, code, visibility}.
   List<Map<String, dynamic>> _knownGroups = [];
@@ -87,6 +90,10 @@ class AppSettings extends ChangeNotifier {
 
   /// The first-run tour is shown once per device, also across updates.
   bool get tutorialDone => _tutorialDone;
+
+  /// Newest version whose changes were shown. Null after an update from a
+  /// version that didn't record this yet.
+  String? get lastSeenVersion => _lastSeenVersion;
 
   /// All groups the user has previously joined or created, most-recent-first.
   /// The setup screen does NOT auto-restore these on startup — they're only
@@ -140,8 +147,15 @@ class AppSettings extends ChangeNotifier {
     return out;
   }
 
-  Future<void> load() async {
+  /// [usedBefore] tells whether the app has left other data on this device; it
+  /// is needed because older versions didn't always store a setting.
+  Future<void> load({Future<bool> Function()? usedBefore}) async {
     final prefs = await SharedPreferences.getInstance();
+    final firstRun =
+        prefs.getKeys().isEmpty && !(await usedBefore?.call() ?? false);
+    _lastSeenVersion = prefs.getString(_keyLastSeenVersion);
+    // On a new device nothing is "new": only later updates are announced.
+    if (firstRun) await setLastSeenVersion(kAppVersion);
     _language = prefs.getString(_keyLanguage) ?? 'de';
     _theme = prefs.getString(_keyTheme) ?? 'dark';
     _tutorialDone = prefs.getBool(_keyTutorialDone) ?? false;
@@ -265,6 +279,12 @@ class AppSettings extends ChangeNotifier {
     _tutorialDone = true;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_keyTutorialDone, true);
+  }
+
+  Future<void> setLastSeenVersion(String version) async {
+    _lastSeenVersion = version;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyLastSeenVersion, version);
   }
 
   Future<void> setMessageDurationMs(int ms) async {

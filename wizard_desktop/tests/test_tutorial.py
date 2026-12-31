@@ -9,6 +9,7 @@ from PyQt6 import QtCore, QtTest, QtWidgets
 
 import app_settings
 import main_window
+from changelog import APP_VERSION
 from helpers import enter_round
 from save_manager import SaveManager
 from window import start, window  # noqa: F401  (window is a fixture)
@@ -21,6 +22,7 @@ def settings_file(tmp_path, monkeypatch):
     path = tmp_path / "settings.json"
     monkeypatch.setattr(app_settings, "_SETTINGS_FILE", path)
     monkeypatch.setitem(app_settings._settings, "tutorial_done", False)
+    monkeypatch.setitem(app_settings._settings, "last_seen_version", APP_VERSION)
     monkeypatch.setitem(app_settings._settings, "language", "en")
     return path
 

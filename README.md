@@ -73,6 +73,7 @@ python main.py
 | `wizard_desktop/setup_view.py` | Player setup screen |
 | `wizard_desktop/game_view.py` | Gameplay screen — point entry, Matplotlib chart |
 | `wizard_desktop/dialogs.py` | All dialog classes |
+| `wizard_desktop/whats_new.py` | Window that lists the changes after an update |
 | `wizard_desktop/tutorial.py` | First-run tour that highlights the real screens on demo copies |
 | `wizard_desktop/style.py` | Central design system (colours, stylesheet) |
 
@@ -125,6 +126,7 @@ Release APK output: `wizard_flutter/build/app/outputs/flutter-apk/app-release.ap
 | `lib/screens/settings_screen.dart` | Language, theme, and leaderboard URL settings |
 | `lib/screens/podium_screen.dart` | End-of-game podium |
 | `lib/screens/remove_player_dialog.dart` | Who leaves the running game, and how long the others play on |
+| `lib/screens/whats_new_dialog.dart` | Lists the changes after an update |
 | `lib/screens/tutorial_screen.dart` | First-run tour; `lib/widgets/tour_anchor.dart` marks the places it points at |
 | `lib/widgets/player_entry_card.dart` | Per-player card with bid / made spinners |
 | `lib/widgets/score_chart.dart` | Score progression line chart (`fl_chart`) |
@@ -229,6 +231,27 @@ Android save location: `<app documents>/wizard_gui/games/`
 
 ---
 
+## Releasing a new version
+
+All three apps share one version number and one changelog. After an update, users see once what has changed since the version they used last, including all versions they skipped.
+
+1. Add the new version at the top of `changelog.json`, with one short sentence per change in all four languages.
+2. Set the same version in `wizard_flutter/pubspec.yaml` and raise the build number behind the `+`.
+3. Run `python tools/sync_changelog.py`. It writes the copies for the three apps and complains if something doesn't match; the tests check the same.
+4. Deploy the backend **before** releasing the apps, so the server understands what new apps send.
+
+## Tests
+
+```bash
+python -m pytest wizard_desktop/tests     # needs the desktop requirements and pytest
+python -m pytest wizard_backend/tests     # see wizard_backend/README.md
+cd wizard_flutter && flutter test
+```
+
+GitHub runs all of them on every push (`.github/workflows/tests.yml`).
+
+---
+
 ## Working on only one version
 
 The two versions are fully independent codebases. They share no source files — only the save file format.
@@ -280,6 +303,7 @@ Bump both in the same commit and update the example above.
 | End a game early (ELO scaled to rounds played) | ✅ | ✅ |
 | Remove a player from the running game | ✅ | ✅ |
 | First-run tutorial (replay in the settings) | ✅ | ✅ |
+| What's new after an update | ✅ | ✅ |
 | Dark / light theme | ✅ | ✅ |
 | 4 languages (de/en/fr/hi) | ✅ | ✅ |
 | Plot image export | ✅ | — |
