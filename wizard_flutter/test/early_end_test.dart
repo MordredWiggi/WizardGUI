@@ -67,7 +67,6 @@ void main() {
       final running = playRounds(newGame(['A', 'B', 'C']), 14);
       final payload = buildGameSubmission(_json(running.endEarly()));
       expect(payload['planned_rounds'], 20);
-      expect(payload['game_hash'], computeGameHash(_json(running)));
       for (final p in payload['players'] as List) {
         expect(p['total_rounds'], 14);
       }
@@ -76,6 +75,22 @@ void main() {
         buildGameSubmission(_json(full)).containsKey('planned_rounds'),
         isFalse,
       );
+    });
+
+    test('short games with the same results both count', () async {
+      // The server skips known hashes, so each game needs its own.
+      final running = playRounds(newGame(['A', 'B', 'C']), 1);
+      final first = _json(running.endEarly());
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      final second = _json(running.endEarly());
+      expect(computeGameHash(first), isNot(computeGameHash(second)));
+      // Uploading the same game again, even after loading it, stays a duplicate.
+      expect(
+        computeGameHash(_json(GameControl.fromJson(first))),
+        computeGameHash(first),
+      );
+      first.remove('ended_early_at');
+      expect(computeGameHash(first), computeGameHash(_json(running)));
     });
   });
 

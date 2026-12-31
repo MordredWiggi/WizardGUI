@@ -985,6 +985,7 @@ function jsonAsciiString(s) {
 // game = { mode, players: [{name, avatar, rounds: [{said, achieved, cloud?}]}],
 //          round, dealer0, group, startedAt, bombs: [bool per round],
 //          endedEarly?: true once the players stopped before the last round,
+//          endedEarlyAt?: when that happened,
 //          totalRounds?: length kept from before a player left,
 //          removed?: [{player, seat, afterRound, dealer0, totalRounds}] }
 // Players who left are only kept so that undo can bring them back.
@@ -1174,7 +1175,10 @@ function computeGameHash(g) {
         ).join(",");
         return '{"n":' + jsonAsciiString(p.name) + ',"r":[' + rounds + "]}";
     });
-    const raw = '{"mode":' + jsonAsciiString(g.mode) + ',"players":[' + parts.join(",") + "]}";
+    // Two games stopped after a round or two can easily have the same results.
+    // The time they were ended keeps them apart; full games hash as before.
+    const ended = g.endedEarly && g.endedEarlyAt ? '"ended":' + jsonAsciiString(g.endedEarlyAt) + "," : "";
+    const raw = "{" + ended + '"mode":' + jsonAsciiString(g.mode) + ',"players":[' + parts.join(",") + "]}";
     return sha256Hex(raw).slice(0, 16);
 }
 
@@ -1968,6 +1972,7 @@ async function endGameEarly() {
     const ok = await askConfirm(text, T.end_btn, T.end_title);
     if (!ok || !game || isGameOver(game)) return;
     game.endedEarly = true;
+    game.endedEarlyAt = localIso();
     clearPaused();
     resetEntries();
     renderGame();

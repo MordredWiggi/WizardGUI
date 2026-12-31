@@ -6,6 +6,7 @@ Enthält: RoundResult, Player, GameControl
 from __future__ import annotations
 import random
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import List, Optional
 
 # ---------------------------------------------------------------------------
@@ -286,6 +287,8 @@ class GameControl:
         # Set when the players stopped before the last round. The game is final
         # from then on: no more rounds and no undo.
         self.ended_early: bool = False
+        # When that happened. Tells short games with the same results apart.
+        self.ended_early_at: Optional[str] = None
         # Set when the group kept the original length after a player had left;
         # None means the usual length for the number of players.
         self.total_rounds_override: Optional[int] = None
@@ -476,6 +479,7 @@ class GameControl:
         if not self.can_end_early:
             return False
         self.ended_early = True
+        self.ended_early_at = datetime.now().isoformat()
         return True
 
     def remove_player(self, seat: int, keep_length: bool = False) -> bool:
@@ -543,6 +547,8 @@ class GameControl:
             d["bombs"] = list(self.bombs)
         if self.ended_early:
             d["ended_early"] = True
+            if self.ended_early_at:
+                d["ended_early_at"] = self.ended_early_at
         if self.total_rounds_override:
             d["total_rounds"] = self.total_rounds_override
         if self.removed_players:
@@ -576,6 +582,7 @@ class GameControl:
         game.round_number = data["round_number"]
         game.bombs = [bool(b) for b in data.get("bombs", [])]
         game.ended_early = bool(data.get("ended_early", False))
+        game.ended_early_at = data.get("ended_early_at")
         if data.get("total_rounds"):
             game.total_rounds_override = planned_rounds(data)
         for entry in data.get("removed_players") or []:

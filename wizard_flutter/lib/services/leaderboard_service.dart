@@ -235,6 +235,10 @@ class CreateGroupResult {
 /// Compute SHA-256 hash (first 16 hex chars) of a canonical game representation.
 String computeGameHash(Map<String, dynamic> gameData) {
   final canonical = {
+    // Two games stopped after a round or two can easily have the same results.
+    // The time they were ended keeps them apart; full games hash as before.
+    if (gameData['ended_early'] == true && gameData['ended_early_at'] != null)
+      'ended': gameData['ended_early_at'],
     'mode': gameData['game_mode'] ?? 'standard',
     'players':
         (gameData['players'] as List? ?? [])

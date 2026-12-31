@@ -110,6 +110,28 @@ def test_offline_result_is_uploaded_later_with_the_same_scaling(play, client):
     assert len(history) == 1 and 0 < history[0]["delta"] < 50
 
 
+def test_short_games_with_the_same_results_both_count(play, client):
+    """The server skips known hashes, so each game needs its own."""
+    play.open()
+    play.create_group()
+    for games in (1, 2):
+        play.start("Anna", "Ben", "Cleo")
+        play.play_round()
+        play.page.click("#optionsBtn")
+        play.page.click("#endEarlyBtn")
+        play.confirm()
+        play.podium()
+        play.page.wait_for_selector(".elo-badge.up")
+        history = client.get(
+            "/api/leaderboard/group/1234/player/elo", params={"name": "Anna"}
+        ).json()["history"]
+        assert len(history) == games
+        # Sending the same game again must still not count twice.
+        again = play.page.evaluate("buildSubmission(game, '1234')")
+        assert client.post("/api/games", json=again).json()["status"] == "duplicate"
+        play.page.click("#podiumView .btn.primary")
+
+
 def test_complete_game_is_unchanged(play, client):
     play.open()
     play.create_group()

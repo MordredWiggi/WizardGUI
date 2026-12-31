@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 
 import pytest
 
@@ -68,16 +69,32 @@ def test_save_round_trip_and_old_saves():
 def test_submission_carries_the_planned_length_only_when_ended_early():
     game = new_game("A", "B", "C")
     play_rounds(game, 14)
-    running_hash = compute_game_hash(game.to_dict())
     game.end_early()
     payload = build_game_submission(game.to_dict(), group_code="1234")
     assert payload["planned_rounds"] == 20
     assert {p["total_rounds"] for p in payload["players"]} == {14}
-    assert payload["game_hash"] == running_hash
 
     full = new_game("A", "B", "C")
     play_rounds(full, 20)
     assert "planned_rounds" not in build_game_submission(full.to_dict())
+
+
+def test_short_games_with_the_same_results_both_count():
+    """The server skips known hashes, so each game needs its own."""
+    saves = []
+    for _ in range(2):
+        game = new_game("A", "B", "C")
+        play_rounds(game, 1)
+        plain_hash = compute_game_hash(game.to_dict())
+        game.end_early()
+        saves.append(json.loads(json.dumps(game.to_dict())))
+        time.sleep(0.002)
+    first, second = map(compute_game_hash, saves)
+    assert first != second
+    # Uploading the same game again, even after loading it, stays a duplicate.
+    assert compute_game_hash(GameControl.from_dict(saves[0]).to_dict()) == first
+    del saves[0]["ended_early_at"]
+    assert compute_game_hash(saves[0]) == plain_hash
 
 
 # ── User flow ───────────────────────────────────────────────────────────────

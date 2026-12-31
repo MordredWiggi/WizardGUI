@@ -100,6 +100,9 @@ class GameControl {
   /// from then on: no more rounds and no undo.
   final bool endedEarly;
 
+  /// When that happened. Tells short games with the same results apart.
+  final String? endedEarlyAt;
+
   /// Set when the group kept the original length after a player had left; null
   /// means the usual length for the number of players.
   final int? totalRoundsOverride;
@@ -112,6 +115,7 @@ class GameControl {
   }) : roundNumber = 0,
        bombs = const [],
        endedEarly = false,
+       endedEarlyAt = null,
        totalRoundsOverride = null,
        removedPlayers = const [],
        initialDealerIndex =
@@ -134,6 +138,7 @@ class GameControl {
     required this.initialDealerIndex,
     this.bombs = const [],
     this.endedEarly = false,
+    this.endedEarlyAt,
     this.totalRoundsOverride,
     this.removedPlayers = const [],
   });
@@ -356,6 +361,7 @@ class GameControl {
       initialDealerIndex: initialDealerIndex,
       bombs: bombs,
       endedEarly: true,
+      endedEarlyAt: DateTime.now().toIso8601String(),
       totalRoundsOverride: totalRoundsOverride,
       removedPlayers: removedPlayers,
     );
@@ -370,6 +376,7 @@ class GameControl {
     'game_mode': gameMode.toJson(),
     if (gameMode == GameMode.anniversary) 'bombs': bombs,
     if (endedEarly) 'ended_early': true,
+    if (endedEarly && endedEarlyAt != null) 'ended_early_at': endedEarlyAt,
     if (totalRoundsOverride != null) 'total_rounds': totalRoundsOverride,
     if (removedPlayers.isNotEmpty)
       'removed_players': removedPlayers.map((r) => r.toJson()).toList(),
@@ -396,6 +403,7 @@ class GameControl {
           .map((b) => b == true)
           .toList(),
       endedEarly: json['ended_early'] == true,
+      endedEarlyAt: json['ended_early_at'] as String?,
       totalRoundsOverride: json['total_rounds'] == null
           ? null
           : plannedRounds(json),

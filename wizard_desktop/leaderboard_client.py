@@ -36,6 +36,10 @@ def compute_game_hash(game_data: dict) -> str:
                 rd["c"] = r["cloud"]
             rounds.append(rd)
         canonical["players"].append({"n": p["name"], "r": rounds})
+    # Two games stopped after a round or two can easily have the same results.
+    # The time they were ended keeps them apart; full games hash as before.
+    if game_data.get("ended_early") and game_data.get("ended_early_at"):
+        canonical["ended"] = game_data["ended_early_at"]
     raw = json.dumps(canonical, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
