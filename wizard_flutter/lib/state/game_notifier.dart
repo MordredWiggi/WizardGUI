@@ -62,6 +62,9 @@ class GameNotifier extends ChangeNotifier {
       gameMode: GameMode.fromJson(gameMode),
     );
     _lastEloDeltas = null; // don't let the previous game's ELO leak in
+    // A new game has no save slot yet. Keeping the old one would make autoSave
+    // overwrite the save that was loaded before.
+    _currentSaveName = null;
     notifyListeners();
     // Persist immediately so the game is recoverable even if the app is
     // killed before the first round completes — no lifecycle event needed.
