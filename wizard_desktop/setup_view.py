@@ -218,6 +218,7 @@ class SetupView(QtWidgets.QWidget):
     load_game = QtCore.pyqtSignal(object)  # Path
     resume_game = QtCore.pyqtSignal()
     settings_changed = QtCore.pyqtSignal()
+    tutorial_requested = QtCore.pyqtSignal()
 
     def __init__(
         self, save_manager: SaveManager, parent: Optional[QtWidgets.QWidget] = None
@@ -265,6 +266,7 @@ class SetupView(QtWidgets.QWidget):
 
         container = QtWidgets.QWidget()
         scroll.setWidget(container)
+        self._scroll = scroll
 
         main = QtWidgets.QVBoxLayout(container)
         main.setAlignment(QtCore.Qt.AlignmentFlag.AlignTop)
@@ -370,10 +372,10 @@ class SetupView(QtWidgets.QWidget):
         combined_layout.setContentsMargins(24, 20, 24, 20)
         combined_layout.setSpacing(18)
 
+        # Each subsection has its own container, so the tutorial can point at it.
         # ── Group subsection ───────────────────────────────────────────────
-        gp_layout = QtWidgets.QVBoxLayout()
-        gp_layout.setSpacing(10)
-        combined_layout.addLayout(gp_layout)
+        self.tour_group, gp_layout = self._make_section(10)
+        combined_layout.addWidget(self.tour_group)
 
         self._hdr_group = QtWidgets.QLabel(t("group_header"))
         self._hdr_group.setObjectName("section_header")
@@ -419,9 +421,8 @@ class SetupView(QtWidgets.QWidget):
         combined_layout.addWidget(sub_sep1)
 
         # ── Spieler-Eingabe ────────────────────────────────────────────────
-        sp_layout = QtWidgets.QVBoxLayout()
-        sp_layout.setSpacing(12)
-        combined_layout.addLayout(sp_layout)
+        self.tour_players, sp_layout = self._make_section(12)
+        combined_layout.addWidget(self.tour_players)
 
         self._hdr1 = QtWidgets.QLabel(t("add_players_header"))
         self._hdr1.setObjectName("section_header")
@@ -479,9 +480,8 @@ class SetupView(QtWidgets.QWidget):
         combined_layout.addWidget(sub_sep2)
 
         # ── Game Mode ─────────────────────────────────────────────────────
-        mode_layout = QtWidgets.QVBoxLayout()
-        mode_layout.setSpacing(10)
-        combined_layout.addLayout(mode_layout)
+        self.tour_mode, mode_layout = self._make_section(10)
+        combined_layout.addWidget(self.tour_mode)
 
         self._hdr_mode = QtWidgets.QLabel(t("game_mode_label"))
         self._hdr_mode.setObjectName("section_header")
@@ -505,7 +505,8 @@ class SetupView(QtWidgets.QWidget):
         self._btn_start.setMinimumHeight(44)
         self._btn_start.setEnabled(False)
         self._btn_start.clicked.connect(self._on_start)
-        mode_layout.addWidget(self._btn_start)
+        self.tour_start = self._btn_start
+        combined_layout.addWidget(self._btn_start)
 
         # ── Bottom: Saved Games | Groups LB | Group LB ─────────────────────
         saved_panel = self._make_panel()
@@ -657,6 +658,15 @@ class SetupView(QtWidgets.QWidget):
         f = QtWidgets.QFrame()
         f.setObjectName("panel")
         return f
+
+    @staticmethod
+    def _make_section(spacing: int) -> tuple:
+        section = QtWidgets.QWidget()
+        section.setStyleSheet("background: transparent;")
+        layout = QtWidgets.QVBoxLayout(section)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(spacing)
+        return section, layout
 
     def _switch_bottom_tab(self, index: int) -> None:
         self._current_bottom_tab = index
@@ -853,6 +863,8 @@ class SetupView(QtWidgets.QWidget):
         dlg.exec()
         self.retranslate_ui()
         self.settings_changed.emit()
+        if dlg.tutorial_requested:
+            self.tutorial_requested.emit()
 
     # ── Übersetzung aktualisieren ──────────────────────────────────────────────
 
@@ -960,6 +972,15 @@ class SetupView(QtWidgets.QWidget):
             self.refresh_resume_state()
 
     # ── Public API ─────────────────────────────────────────────────────────────
+
+    def show_demo_players(self, players: List[dict]) -> None:
+        """Fill in sample players (used by the tutorial's own copy)."""
+        self._players = list(players)
+        self._rebuild_chips()
+        self._update_state()
+
+    def scroll_to(self, widget: QtWidgets.QWidget) -> None:
+        self._scroll.ensureWidgetVisible(widget, 0, 40)
 
     @property
     def selected_group(self) -> Optional[Dict]:

@@ -12,9 +12,11 @@ import '../services/leaderboard_service.dart';
 import '../state/game_notifier.dart';
 import '../theme/app_theme.dart';
 import '../widgets/leaderboard_tabs.dart';
+import '../widgets/tour_anchor.dart';
 import 'game_screen.dart';
 import 'settings_screen.dart';
 import 'pending_sync_dialog.dart';
+import 'tutorial_screen.dart';
 
 const List<String> _kAvatars = [
   '🧙‍♂️',
@@ -30,7 +32,10 @@ const List<String> _kAvatars = [
 ];
 
 class SetupScreen extends StatefulWidget {
-  const SetupScreen({super.key});
+  /// Sample players shown by the tutorial's own copy of this screen.
+  final List<Map<String, dynamic>> demoPlayers;
+
+  const SetupScreen({super.key, this.demoPlayers = const []});
 
   @override
   State<SetupScreen> createState() => _SetupScreenState();
@@ -71,15 +76,26 @@ class _SetupScreenState extends State<SetupScreen> {
   @override
   void initState() {
     super.initState();
+    _players.addAll(widget.demoPlayers);
     _refreshSaved();
     _refreshResumeState();
     // Rebuild the name field whenever the text changes so its colour can
     // reflect whether the typed name already exists in the selected group.
     _nameController.addListener(_onNameChanged);
-    // On first build, check for offline-queued games and offer to sync.
-    // The default state is intentionally "no group selected" — so the user
-    // can play offline immediately without a server round-trip.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkPendingSync());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _runStartup());
+  }
+
+  /// Everything that may open a window by itself, one after the other: first
+  /// the tour on a new device, then the offer to sync offline-queued games.
+  /// The default state is intentionally "no group selected" — so the user can
+  /// play offline immediately without a server round-trip.
+  Future<void> _runStartup() async {
+    if (!mounted || TourTargets.isActive(context)) return;
+    if (!context.read<AppSettings>().tutorialDone) {
+      await Navigator.of(context).push(TutorialScreen.route());
+      if (!mounted) return;
+    }
+    await _checkPendingSync();
   }
 
   Future<void> _refreshResumeState() async {
@@ -570,6 +586,8 @@ class _SetupScreenState extends State<SetupScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        // Always the first screen; the tutorial shows it on top of another one.
+        automaticallyImplyLeading: false,
         title: Text(
           t('app_title'),
           style: const TextStyle(fontSize: 22, letterSpacing: 3),
@@ -661,178 +679,184 @@ class _SetupScreenState extends State<SetupScreen> {
             ],
 
             // ── Step 1: Group ─────────────────────────────────────────────
-            _SectionCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _SectionHeader(t('group_header')),
-                  const SizedBox(height: 10),
+            TourAnchor(
+              target: TourTarget.group,
+              child: _SectionCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _SectionHeader(t('group_header')),
+                    const SizedBox(height: 10),
 
-                  // Current group status
-                  if (_selectedGroup != null) ...[
-                    Row(
-                      children: [
-                        const Icon(Icons.group, size: 18),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            t('group_selected', {
-                              'name': _selectedGroup!['name'] as String,
-                              'code': _selectedGroup!['code'] as String,
-                            }),
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: kSuccess,
-                              fontWeight: FontWeight.w600,
+                    // Current group status
+                    if (_selectedGroup != null) ...[
+                      Row(
+                        children: [
+                          const Icon(Icons.group, size: 18),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              t('group_selected', {
+                                'name': _selectedGroup!['name'] as String,
+                                'code': _selectedGroup!['code'] as String,
+                              }),
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: kSuccess,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
+                          IconButton(
+                            icon: const Icon(Icons.close, size: 18),
+                            onPressed: _clearGroup,
+                            tooltip: 'Clear',
+                            padding: EdgeInsets.zero,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                    ] else ...[
+                      Text(
+                        t('group_not_selected'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontStyle: FontStyle.italic,
+                          color: theme.colorScheme.onSurface.withOpacity(0.6),
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.close, size: 18),
-                          onPressed: _clearGroup,
-                          tooltip: 'Clear',
-                          padding: EdgeInsets.zero,
-                          visualDensity: VisualDensity.compact,
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+
+                    // Action buttons
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _joinGroup,
+                            icon: const Icon(Icons.login, size: 18),
+                            label: Text(t('group_select_label')),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _createGroup,
+                            icon: const Icon(Icons.add, size: 18),
+                            label: Text(t('group_create_btn')),
+                          ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                  ] else ...[
-                    Text(
-                      t('group_not_selected'),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontStyle: FontStyle.italic,
-                        color: theme.colorScheme.onSurface.withOpacity(0.6),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
                   ],
-
-                  // Action buttons
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _joinGroup,
-                          icon: const Icon(Icons.login, size: 18),
-                          label: Text(t('group_select_label')),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _createGroup,
-                          icon: const Icon(Icons.add, size: 18),
-                          label: Text(t('group_create_btn')),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                ),
               ),
             ),
 
             const SizedBox(height: 16),
 
             // ── Step 2: Add players ───────────────────────────────────────
-            _SectionCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _SectionHeader(t('add_players_header')),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      // Avatar picker
-                      GestureDetector(
-                        onTap: () => setState(
-                          () => _avatarIndex =
-                              (_avatarIndex + 1) % _kAvatars.length,
-                        ),
-                        child: Container(
-                          width: 48,
-                          height: 48,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.surface,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: theme.colorScheme.primary.withOpacity(0.5),
+            TourAnchor(
+              target: TourTarget.players,
+              child: _SectionCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _SectionHeader(t('add_players_header')),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        // Avatar picker
+                        GestureDetector(
+                          onTap: () => setState(
+                            () => _avatarIndex =
+                                (_avatarIndex + 1) % _kAvatars.length,
+                          ),
+                          child: Container(
+                            width: 48,
+                            height: 48,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.surface,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: theme.colorScheme.primary.withOpacity(0.5),
+                              ),
+                            ),
+                            child: Text(
+                              _kAvatars[_avatarIndex],
+                              style: const TextStyle(fontSize: 24),
                             ),
                           ),
-                          child: Text(
-                            _kAvatars[_avatarIndex],
-                            style: const TextStyle(fontSize: 24),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: _nameController,
+                            focusNode: _nameFocus,
+                            decoration: InputDecoration(
+                              hintText: t('player_name_placeholder'),
+                            ),
+                            onSubmitted: (_) => _addPlayer(),
+                            textInputAction: TextInputAction.done,
+                            style: _nameExistsInGroup
+                                ? const TextStyle(
+                                    color: kSuccess,
+                                    fontWeight: FontWeight.w600,
+                                  )
+                                : null,
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: _nameController,
-                          focusNode: _nameFocus,
-                          decoration: InputDecoration(
-                            hintText: t('player_name_placeholder'),
-                          ),
-                          onSubmitted: (_) => _addPlayer(),
-                          textInputAction: TextInputAction.done,
-                          style: _nameExistsInGroup
-                              ? const TextStyle(
-                                  color: kSuccess,
-                                  fontWeight: FontWeight.w600,
-                                )
-                              : null,
+                        const SizedBox(width: 8),
+                        IconButton.filled(
+                          onPressed: _addPlayer,
+                          tooltip: t('btn_add'),
+                          icon: const Icon(Icons.add),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      IconButton.filled(
-                        onPressed: _addPlayer,
-                        tooltip: t('btn_add'),
-                        icon: const Icon(Icons.add),
+                      ],
+                    ),
+
+                    // Player list — drag a row by its handle to change the
+                    // seating order. This is the order the game is started with
+                    // (see _startGame); it only becomes fixed once the game
+                    // begins.
+                    if (_players.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      ReorderableListView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        buildDefaultDragHandles: false,
+                        itemCount: _players.length,
+                        onReorder: _onReorderPlayers,
+                        itemBuilder: (context, index) {
+                          final p = _players[index];
+                          final name = p['name'] as String;
+                          final color =
+                              kPlayerColors[index % kPlayerColors.length];
+                          return _PlayerChip(
+                            key: ValueKey(name),
+                            index: index,
+                            avatar: p['avatar'] as String,
+                            name: name,
+                            color: color,
+                            onRemove: () => _removePlayer(name),
+                          );
+                        },
                       ),
                     ],
-                  ),
 
-                  // Player list — drag a row by its handle to change the
-                  // seating order. This is the order the game is started with
-                  // (see _startGame); it only becomes fixed once the game
-                  // begins.
-                  if (_players.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    ReorderableListView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      buildDefaultDragHandles: false,
-                      itemCount: _players.length,
-                      onReorder: _onReorderPlayers,
-                      itemBuilder: (context, index) {
-                        final p = _players[index];
-                        final name = p['name'] as String;
-                        final color =
-                            kPlayerColors[index % kPlayerColors.length];
-                        return _PlayerChip(
-                          key: ValueKey(name),
-                          index: index,
-                          avatar: p['avatar'] as String,
-                          name: name,
-                          color: color,
-                          onRemove: () => _removePlayer(name),
-                        );
-                      },
+                    const SizedBox(height: 10),
+                    Text(
+                      _players.isEmpty
+                          ? t('hint_min_players')
+                          : t('hint_players_selected', {
+                              'n': _players.length.toString(),
+                            }),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontStyle: FontStyle.italic,
+                      ),
                     ),
                   ],
-
-                  const SizedBox(height: 10),
-                  Text(
-                    _players.isEmpty
-                        ? t('hint_min_players')
-                        : t('hint_players_selected', {
-                            'n': _players.length.toString(),
-                          }),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontStyle: FontStyle.italic,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
 
@@ -843,46 +867,57 @@ class _SetupScreenState extends State<SetupScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _SectionHeader(t('game_mode_label')),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: RadioListTile<String>(
-                          value: 'standard',
+                  TourAnchor(
+                    target: TourTarget.mode,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _SectionHeader(t('game_mode_label')),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: RadioListTile<String>(
+                                value: 'standard',
+                                groupValue: _gameMode,
+                                onChanged: (v) => setState(() => _gameMode = v!),
+                                title: Text(t('game_mode_standard')),
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                              ),
+                            ),
+                            Expanded(
+                              child: RadioListTile<String>(
+                                value: 'multiplicative',
+                                groupValue: _gameMode,
+                                onChanged: (v) => setState(() => _gameMode = v!),
+                                title: Text(t('game_mode_multiplicative')),
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                              ),
+                            ),
+                          ],
+                        ),
+                        RadioListTile<String>(
+                          value: 'anniversary',
                           groupValue: _gameMode,
                           onChanged: (v) => setState(() => _gameMode = v!),
-                          title: Text(t('game_mode_standard')),
+                          title: Text(t('game_mode_anniversary')),
                           dense: true,
                           contentPadding: EdgeInsets.zero,
                         ),
-                      ),
-                      Expanded(
-                        child: RadioListTile<String>(
-                          value: 'multiplicative',
-                          groupValue: _gameMode,
-                          onChanged: (v) => setState(() => _gameMode = v!),
-                          title: Text(t('game_mode_multiplicative')),
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                      ),
-                    ],
-                  ),
-                  RadioListTile<String>(
-                    value: 'anniversary',
-                    groupValue: _gameMode,
-                    onChanged: (v) => setState(() => _gameMode = v!),
-                    title: Text(t('game_mode_anniversary')),
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: canStart ? _startGame : null,
-                      child: Text(t('start_game')),
+                  TourAnchor(
+                    target: TourTarget.start,
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: canStart ? _startGame : null,
+                        child: Text(t('start_game')),
+                      ),
                     ),
                   ),
                 ],

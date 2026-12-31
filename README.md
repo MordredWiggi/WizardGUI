@@ -73,6 +73,7 @@ python main.py
 | `wizard_desktop/setup_view.py` | Player setup screen |
 | `wizard_desktop/game_view.py` | Gameplay screen — point entry, Matplotlib chart |
 | `wizard_desktop/dialogs.py` | All dialog classes |
+| `wizard_desktop/tutorial.py` | First-run tour that highlights the real screens on demo copies |
 | `wizard_desktop/style.py` | Central design system (colours, stylesheet) |
 
 ### Save location
@@ -123,6 +124,8 @@ Release APK output: `wizard_flutter/build/app/outputs/flutter-apk/app-release.ap
 | `lib/screens/game_screen.dart` | Gameplay — bids, chart, groups LB, my group LB via 4-tab `TabBarView` |
 | `lib/screens/settings_screen.dart` | Language, theme, and leaderboard URL settings |
 | `lib/screens/podium_screen.dart` | End-of-game podium |
+| `lib/screens/remove_player_dialog.dart` | Who leaves the running game, and how long the others play on |
+| `lib/screens/tutorial_screen.dart` | First-run tour; `lib/widgets/tour_anchor.dart` marks the places it points at |
 | `lib/widgets/player_entry_card.dart` | Per-player card with bid / made spinners |
 | `lib/widgets/score_chart.dart` | Score progression line chart (`fl_chart`) |
 | `lib/widgets/event_overlay.dart` | Animated celebration toast |
@@ -276,6 +279,7 @@ Bump both in the same commit and update the example above.
 | End-of-game podium | ✅ | ✅ |
 | End a game early (ELO scaled to rounds played) | ✅ | ✅ |
 | Remove a player from the running game | ✅ | ✅ |
+| First-run tutorial (replay in the settings) | ✅ | ✅ |
 | Dark / light theme | ✅ | ✅ |
 | 4 languages (de/en/fr/hi) | ✅ | ✅ |
 | Plot image export | ✅ | — |

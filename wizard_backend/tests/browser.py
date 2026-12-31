@@ -54,7 +54,12 @@ class PlayPage:
         self.errors: list[str] = []
         page.on("pageerror", lambda error: self.errors.append(str(error)))
 
-    def open(self, lang: str = "en") -> None:
+    def open(self, lang: str = "en", returning: bool = True) -> None:
+        """Open the page; ``returning`` visitors have seen the tour before."""
+        if returning:
+            self.page.add_init_script(
+                "localStorage.setItem('wizardPlay.tutorialDone', 'true')"
+            )
         self.page.goto(f"{self.base_url}/play?lang={lang}")
 
     def create_group(self, name="Friday", code="1234") -> None:

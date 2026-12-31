@@ -53,6 +53,7 @@ class AppSettings extends ChangeNotifier {
   static const _keyMessageDuration = 'message_display_duration_ms';
   static const _keyCustomMessages = 'custom_event_messages';
   static const _keyCustomRules = 'custom_rules';
+  static const _keyTutorialDone = 'tutorial_done';
   // Persisted list of every group the user has previously joined or created.
   // Used to autofill the code in the join dialog when they reselect that
   // group — never to pre-select a group at app startup.
@@ -68,6 +69,7 @@ class AppSettings extends ChangeNotifier {
   int _messageDurationMs = _kDefaultMessageDurationMs;
   Map<String, String> _customMessages = {for (final k in kEventKeys) k: ''};
   List<CustomMessageRule> _customRules = [];
+  bool _tutorialDone = false;
   // Most-recent-first list of groups the user has previously joined or
   // created. Each entry is a map with at least {id, name, code, visibility}.
   List<Map<String, dynamic>> _knownGroups = [];
@@ -82,6 +84,9 @@ class AppSettings extends ChangeNotifier {
   Duration get messageDuration => Duration(milliseconds: _messageDurationMs);
   Map<String, String> get customMessages => Map.unmodifiable(_customMessages);
   List<CustomMessageRule> get customRules => List.unmodifiable(_customRules);
+
+  /// The first-run tour is shown once per device, also across updates.
+  bool get tutorialDone => _tutorialDone;
 
   /// All groups the user has previously joined or created, most-recent-first.
   /// The setup screen does NOT auto-restore these on startup — they're only
@@ -139,6 +144,7 @@ class AppSettings extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     _language = prefs.getString(_keyLanguage) ?? 'de';
     _theme = prefs.getString(_keyTheme) ?? 'dark';
+    _tutorialDone = prefs.getBool(_keyTutorialDone) ?? false;
     _messageDurationMs = _clampDuration(
       prefs.getInt(_keyMessageDuration) ?? _kDefaultMessageDurationMs,
     );
@@ -253,6 +259,12 @@ class AppSettings extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyTheme, theme);
     notifyListeners();
+  }
+
+  Future<void> setTutorialDone() async {
+    _tutorialDone = true;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyTutorialDone, true);
   }
 
   Future<void> setMessageDurationMs(int ms) async {

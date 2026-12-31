@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -142,4 +145,26 @@ void usePhone(WidgetTester tester, {double width = 360, double height = 760}) {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = Size(width, height);
   addTearDown(tester.view.reset);
+}
+
+/// Use the fonts of the real app. The default test font draws every letter as
+/// a wide square, which reports overflows that no user would ever see.
+Future<void> loadAppFonts() async {
+  final fonts = Directory(
+    '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts',
+  );
+  for (final (family, files) in [
+    ('Roboto', ['Roboto-Regular', 'Roboto-Medium', 'Roboto-Bold']),
+    ('MaterialIcons', ['MaterialIcons-Regular']),
+  ]) {
+    final loader = FontLoader(family);
+    for (final name in files) {
+      final file = fonts.listSync().whereType<File>().firstWhere(
+        (f) => f.uri.pathSegments.last.startsWith('$name.'),
+      );
+      final bytes = await file.readAsBytes();
+      loader.addFont(Future.value(ByteData.sublistView(bytes)));
+    }
+    await loader.load();
+  }
 }

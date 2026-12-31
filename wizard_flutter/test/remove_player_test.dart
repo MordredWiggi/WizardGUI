@@ -20,6 +20,8 @@ GameControl _reload(GameControl game) =>
     GameControl.fromJson(jsonDecode(_state(game)) as Map<String, dynamic>);
 
 void main() {
+  setUpAll(loadAppFonts);
+
   group('model', () {
     test('the others keep their points and play a normal smaller game', () {
       final before = playRounds(newGame(['A', 'B', 'C', 'D']), 8);
@@ -239,7 +241,7 @@ void main() {
       testWidgets('dialog with eight players on a small phone ($language)', (
         tester,
       ) async {
-        usePhone(tester, width: 360, height: 568);
+        usePhone(tester, width: 320, height: 568);
         final app = await TestApp.create(language: language);
         await tester.pumpWidget(
           app.wrap(

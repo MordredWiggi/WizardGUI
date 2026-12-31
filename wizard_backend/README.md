@@ -131,6 +131,10 @@ every round and whenever the tab is hidden, so a discarded Safari tab does
 not lose the evening. Finished games that could not be uploaded are queued
 under `wizardPlay.pending` and can be retried from the setup screen.
 
+First-time visitors see a short tour that highlights the real page with a
+sample game. `wizardPlay.tutorialDone` remembers that it was completed or
+skipped; a link at the bottom of the setup screen shows it again.
+
 ## Database schema
 
 ```sql

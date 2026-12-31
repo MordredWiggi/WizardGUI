@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../persistence/app_settings.dart';
 import '../i18n/translations.dart';
+import 'tutorial_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -83,6 +84,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   )
                   .toList(),
             ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // ── Tutorial ───────────────────────────────────────────────────
+          OutlinedButton.icon(
+            onPressed: () =>
+                Navigator.of(context).push(TutorialScreen.route()),
+            icon: const Icon(Icons.school_outlined, size: 18),
+            label: Text(t('tour_replay')),
           ),
 
           const SizedBox(height: 28),

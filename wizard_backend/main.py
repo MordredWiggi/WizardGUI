@@ -31,7 +31,7 @@ from pydantic import BaseModel, Field, field_validator
 from typing import Optional
 
 import database as db
-from translations import TRANSLATIONS
+from translations import LANGUAGE_NAMES, TRANSLATIONS
 
 app = FastAPI(title="Wizard Leaderboard")
 
@@ -333,7 +333,9 @@ def play_page(request: Request, lang: str = "en") -> HTMLResponse:
     endpoints are needed. This is the way in for iOS users, who have no app.
     """
     return templates.TemplateResponse(
-        request, "play.html", {"active_page": "play", "lang": lang}
+        request,
+        "play.html",
+        {"active_page": "play", "lang": lang, "language_names": LANGUAGE_NAMES},
     )
 
 

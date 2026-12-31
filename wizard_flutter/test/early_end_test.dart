@@ -13,6 +13,8 @@ Map<String, dynamic> _json(GameControl game) =>
     jsonDecode(jsonEncode(game.toJson())) as Map<String, dynamic>;
 
 void main() {
+  setUpAll(loadAppFonts);
+
   group('model', () {
     test('ending early makes the game final', () {
       final running = playRounds(newGame(['A', 'B', 'C']), 14);
@@ -218,8 +220,7 @@ void main() {
       tester,
     ) async {
       final app = await TestApp.create(language: 'de');
-      // The test font is far wider than a real one, hence not 320.
-      usePhone(tester, width: 360, height: 568);
+      usePhone(tester, width: 320, height: 568);
       await tester.pumpWidget(
         app.wrap(
           PodiumScreen(

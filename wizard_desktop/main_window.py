@@ -43,7 +43,14 @@ from dialogs import (
     PendingSyncAssignDialog,
     OfflineGameReminderDialog,
 )
-from app_settings import t, get_theme, get_leaderboard_url, resolve_event_message
+from app_settings import (
+    t,
+    get_theme,
+    get_leaderboard_url,
+    is_tutorial_done,
+    resolve_event_message,
+)
+from tutorial import Tutorial
 
 MIGRATION_MARKER = Path.home() / ".wizard_gui" / ".migration_done"
 
@@ -68,6 +75,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._setup_view.load_game.connect(self._on_load_game_from_path)
         self._setup_view.resume_game.connect(self._on_resume_game)
         self._setup_view.settings_changed.connect(self._on_settings_changed)
+        self._setup_view.tutorial_requested.connect(self.start_tutorial)
         self._stack.addWidget(self._setup_view)  # index 0
 
         # GameView wird erst beim ersten Spielstart erstellt (index 1+)
@@ -84,10 +92,38 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self.showMaximized()
 
-        # Check for old games that can be migrated (after UI is up)
-        QtCore.QTimer.singleShot(500, self._check_migration)
+        # Everything that may open a window by itself runs one after the other,
+        # once the UI is up.
+        self._tutorial: Optional[Tutorial] = None
+        QtCore.QTimer.singleShot(500, self._run_startup)
+
+    # ── Startup and tutorial ─────────────────────────────────────────────────
+
+    def _run_startup(self) -> None:
+        """First the tour on a new device, then questions about old games."""
+        if is_tutorial_done():
+            self._check_saved_games()
+        else:
+            self.start_tutorial()
+            self._tutorial.finished.connect(self._check_saved_games)
+
+    def _check_saved_games(self) -> None:
+        # Check for old games that can be migrated
+        self._check_migration()
         # Retry any games that were completed while offline.
-        QtCore.QTimer.singleShot(1500, self._retry_pending_sync)
+        QtCore.QTimer.singleShot(1000, self._retry_pending_sync)
+
+    def start_tutorial(self) -> None:
+        if self._tutorial is not None:
+            return
+        self._tutorial = Tutorial(
+            self, self._stack, self._save_manager, self._on_settings_changed
+        )
+        self._tutorial.finished.connect(self._on_tutorial_finished)
+        self._tutorial.start()
+
+    def _on_tutorial_finished(self) -> None:
+        self._tutorial = None
 
     # ── Fenstergröße → Overlay anpassen ──────────────────────────────────────
 
@@ -157,6 +193,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._game_view.player_removed.connect(self._on_player_removed)
         self._game_view.game_ended_early.connect(self._on_game_ended_early)
         self._game_view.settings_changed.connect(self._on_settings_changed)
+        self._game_view.tutorial_requested.connect(self.start_tutorial)
         self._stack.addWidget(self._game_view)
         self._stack.setCurrentWidget(self._game_view)
 

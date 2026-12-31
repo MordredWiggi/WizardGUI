@@ -369,6 +369,7 @@ class SettingsDialog(ThemedDialog):
         import app_settings as _as
 
         self._as = _as
+        self.tutorial_requested = False
         self.setWindowTitle(t("settings_title"))
         self.setMinimumWidth(400)
         self.setModal(True)
@@ -483,6 +484,12 @@ class SettingsDialog(ThemedDialog):
         btn_rules.clicked.connect(self._open_rules)
         layout.addWidget(btn_rules)
 
+        # ── Tutorial ───────────────────────────────────────────────────────
+        self.btn_tutorial = QtWidgets.QPushButton(t("tour_replay"))
+        self.btn_tutorial.setMinimumHeight(38)
+        self.btn_tutorial.clicked.connect(self._on_tutorial)
+        layout.addWidget(self.btn_tutorial)
+
         layout.addWidget(_sep())
 
         # ── Buttons ────────────────────────────────────────────────────────
@@ -547,6 +554,11 @@ class SettingsDialog(ThemedDialog):
                 t("warning_title"),
                 "Der Browser konnte nicht geöffnet werden.\n\n" + _RULES_URL,
             )
+
+    def _on_tutorial(self) -> None:
+        """Keep the changes made here, then let the caller start the tour."""
+        self.tutorial_requested = True
+        self._apply_and_close()
 
     def _apply_and_close(self) -> None:
         """Speichert Einstellungen, wendet Theme an und schließt den Dialog."""

@@ -865,6 +865,7 @@ class GameView(QtWidgets.QWidget):
     player_removed = QtCore.pyqtSignal(str)  # name
     game_ended_early = QtCore.pyqtSignal()
     settings_changed = QtCore.pyqtSignal()
+    tutorial_requested = QtCore.pyqtSignal()
 
     def __init__(self, game: GameControl, parent=None):
         super().__init__(parent)
@@ -1023,6 +1024,7 @@ class GameView(QtWidgets.QWidget):
         actions.addWidget(self.btn_new, 1, 1)
         actions.addWidget(self.btn_remove, 2, 0)
         actions.addWidget(self.btn_end_early, 2, 1)
+        self.tour_actions = [self.btn_undo, self.btn_end_early]  # opposite corners
         sidebar_layout.addLayout(actions)
 
         root.addWidget(sidebar)
@@ -1214,6 +1216,11 @@ class GameView(QtWidgets.QWidget):
         self.canvas.redraw(self.game)
         self.game_changed.emit()
 
+    @property
+    def tour_entry(self) -> QtWidgets.QWidget:
+        """The part of the screen the tutorial explains bids and tricks with."""
+        return self._player_cards[0]
+
     def _entries(self) -> List[RoundResult]:
         """The numbers currently typed in, by seat."""
         return [card.get_round_result() for card in self._player_cards]
@@ -1318,6 +1325,8 @@ class GameView(QtWidgets.QWidget):
         if _get_theme() != old_theme:
             self.canvas.redraw(self.game)
         self.settings_changed.emit()
+        if dlg.tutorial_requested:
+            self.tutorial_requested.emit()
 
     def _refresh_scores(self) -> None:
         self.lbl_round_header.setText(

@@ -43,6 +43,8 @@ _settings: dict = {
     # means "use the translated default".
     "custom_event_messages": {k: "" for k in EVENT_KEYS},
     "custom_rules": [],
+    # The first-run tour is shown once per device, also across updates.
+    "tutorial_done": False,
 }
 
 
@@ -155,6 +157,18 @@ def set_custom_event_messages(mapping: dict) -> None:
     for k in EVENT_KEYS:
         if k in mapping:
             cem[k] = str(mapping.get(k) or "")
+    save_settings()
+
+
+# ── Tutorial ────────────────────────────────────────────────────────────────
+
+
+def is_tutorial_done() -> bool:
+    return bool(_settings.get("tutorial_done", False))
+
+
+def set_tutorial_done() -> None:
+    _settings["tutorial_done"] = True
     save_settings()
 
 

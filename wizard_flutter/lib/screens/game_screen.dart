@@ -14,6 +14,7 @@ import '../widgets/player_entry_card.dart';
 import '../widgets/score_chart.dart';
 import '../widgets/event_overlay.dart';
 import '../widgets/leaderboard_tabs.dart';
+import '../widgets/tour_anchor.dart';
 import '../main.dart' show rootScaffoldMessengerKey;
 import 'setup_screen.dart';
 import 'podium_screen.dart';
@@ -794,66 +795,74 @@ class _GameScreenState extends State<GameScreen>
         actions: _menuCollapsed
             ? null
             : [
-                IconButton(
-                  icon: const Icon(Icons.undo, size: 22),
-                  tooltip: t('undo'),
-                  onPressed: game.canUndo && !_finishing ? _onUndo : null,
-                ),
-                IconButton(
-                  icon: const Icon(Icons.save_outlined, size: 22),
-                  tooltip: t('save'),
-                  onPressed: _onSave,
-                ),
-                IconButton(
-                  icon: const Icon(Icons.home_outlined, size: 22),
-                  tooltip: t('tooltip_home'),
-                  onPressed: _onHome,
-                ),
-                IconButton(
-                  icon: const Icon(Icons.settings_outlined, size: 22),
-                  tooltip: t('settings_title'),
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                TourAnchor(
+                  target: TourTarget.actions,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.undo, size: 22),
+                        tooltip: t('undo'),
+                        onPressed: game.canUndo && !_finishing ? _onUndo : null,
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.save_outlined, size: 22),
+                        tooltip: t('save'),
+                        onPressed: _onSave,
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.home_outlined, size: 22),
+                        tooltip: t('tooltip_home'),
+                        onPressed: _onHome,
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.settings_outlined, size: 22),
+                        tooltip: t('settings_title'),
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                        ),
+                      ),
+                      // Labelled entries instead of more icons: these change or
+                      // end the whole game, and the bar is full on small phones.
+                      PopupMenuButton<_GameAction>(
+                        tooltip: t('game_menu'),
+                        enabled: !_finishing,
+                        onSelected: _onGameAction,
+                        itemBuilder: (_) => [
+                          PopupMenuItem(
+                            value: _GameAction.removePlayer,
+                            enabled: game.canRemovePlayer,
+                            child: _MenuEntry(
+                              icon: Icons.person_remove_outlined,
+                              label: t('remove_player'),
+                              hint: game.numPlayers <= kMinPlayers
+                                  ? t('remove_min_players')
+                                  : null,
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: _GameAction.endEarly,
+                            enabled: game.canEndEarly,
+                            child: _MenuEntry(
+                              icon: Icons.flag_outlined,
+                              label: t('end_early'),
+                              hint: game.roundNumber == 0
+                                  ? t('end_early_need_round')
+                                  : null,
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: _GameAction.newGame,
+                            child: _MenuEntry(
+                              icon: Icons.refresh,
+                              label: t('new_game'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                ),
-                // Labelled entries instead of more icons: these change or
-                // end the whole game, and the bar is full on small phones.
-                PopupMenuButton<_GameAction>(
-                  tooltip: t('game_menu'),
-                  enabled: !_finishing,
-                  onSelected: _onGameAction,
-                  itemBuilder: (_) => [
-                    PopupMenuItem(
-                      value: _GameAction.removePlayer,
-                      enabled: game.canRemovePlayer,
-                      child: _MenuEntry(
-                        icon: Icons.person_remove_outlined,
-                        label: t('remove_player'),
-                        hint: game.numPlayers <= kMinPlayers
-                            ? t('remove_min_players')
-                            : null,
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: _GameAction.endEarly,
-                      enabled: game.canEndEarly,
-                      child: _MenuEntry(
-                        icon: Icons.flag_outlined,
-                        label: t('end_early'),
-                        hint: game.roundNumber == 0
-                            ? t('end_early_need_round')
-                            : null,
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: _GameAction.newGame,
-                      child: _MenuEntry(
-                        icon: Icons.refresh,
-                        label: t('new_game'),
-                      ),
-                    ),
-                  ],
                 ),
               ],
       ),
@@ -1057,7 +1066,7 @@ class _Layer1 extends StatelessWidget {
             itemCount: game.numPlayers,
             itemBuilder: (_, i) {
               final p = game.players[i];
-              return PlayerEntryCard(
+              final card = PlayerEntryCard(
                 player: p,
                 color: kPlayerColors[seats[i] % kPlayerColors.length],
                 playerIndex: i,
@@ -1072,6 +1081,9 @@ class _Layer1 extends StatelessWidget {
                 onCloudChanged: (c) => onCloudChanged(i, c),
                 onChanged: (b, m) => onEntryChanged(i, b, m),
               );
+              return i == 0
+                  ? TourAnchor(target: TourTarget.entry, child: card)
+                  : card;
             },
           ),
         ),
@@ -1081,20 +1093,23 @@ class _Layer1 extends StatelessWidget {
         SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-            child: SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: (bidWarning || game.isGameOver)
-                    ? null
-                    : onCompleteRound,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: bidWarning
-                      ? kDanger.withValues(alpha: 0.3)
-                      : null,
-                ),
-                child: Text(
-                  t(game.isGameOver ? 'game_finished' : 'complete_round'),
-                  style: const TextStyle(fontSize: 16),
+            child: TourAnchor(
+              target: TourTarget.complete,
+              child: SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: (bidWarning || game.isGameOver)
+                      ? null
+                      : onCompleteRound,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: bidWarning
+                        ? kDanger.withValues(alpha: 0.3)
+                        : null,
+                  ),
+                  child: Text(
+                    t(game.isGameOver ? 'game_finished' : 'complete_round'),
+                    style: const TextStyle(fontSize: 16),
+                  ),
                 ),
               ),
             ),

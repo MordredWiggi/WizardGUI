@@ -33,6 +33,8 @@ def window(qapp, tmp_path, monkeypatch):
     monkeypatch.setattr(main_window, "SaveManager", lambda: SaveManager(tmp_path / "games"))
     monkeypatch.setattr(main_window.MainWindow, "_check_migration", lambda self: None)
     monkeypatch.setattr(main_window.MainWindow, "_retry_pending_sync", lambda self: None)
+    # Startup windows have their own tests.
+    monkeypatch.setattr(main_window.MainWindow, "_run_startup", lambda self: None)
     win = main_window.MainWindow()
     win.submitted = []
     win.podiums = []

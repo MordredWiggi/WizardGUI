@@ -376,6 +376,39 @@
     }
     .code-field:disabled { opacity: 0.45; }
 
+    .textlink {
+        background: none; border: none; cursor: pointer;
+        color: #888aaa; font-size: 0.85rem; padding: 10px 4px;
+    }
+    .textlink:hover { color: #c9a84c; }
+
+    /* ── Tutorial: everything but the current target is dimmed ────────── */
+    .tour { position: fixed; inset: 0; z-index: 80; display: none; }
+    .tour.open { display: block; }
+    .tour, .tour * { box-sizing: border-box; }
+    .tour-hole {
+        position: absolute;
+        border-radius: 12px;
+        outline: 2px solid #c9a84c;
+        box-shadow: 0 0 0 200vmax rgba(6, 6, 18, 0.78);
+        pointer-events: none;
+    }
+    .tour-hole.none { outline: none; }
+    .tour-bubble {
+        position: absolute;
+        width: min(400px, calc(100vw - 24px));
+        max-height: calc(100vh - 24px);
+        overflow-y: auto;
+        background: #12122b;
+        border: 2px solid #c9a84c;
+        border-radius: 12px;
+        padding: 16px 18px 12px;
+    }
+    .tour-bubble h2 { color: #c9a84c; font-weight: 700; font-size: 1.1rem; margin-bottom: 6px; }
+    .tour-bubble p { color: #e8e8f0; font-size: 0.95rem; line-height: 1.45; }
+    .tour-bubble .btn { min-height: 40px; padding: 8px 14px; text-decoration: none; }
+    .tour-bubble .btn.current { border-color: #c9a84c; color: #c9a84c; }
+
     /* ── Event overlay + toast ────────────────────────────────────────── */
     .event-overlay {
         position: fixed; inset: 0;
@@ -458,7 +491,7 @@
         </div>
 
         <!-- Step 1: group -->
-        <div class="panel">
+        <div class="panel" id="groupPanel">
             <div class="section-title">{{ _("play_group_header", lang) }}</div>
             <div id="groupStatus" style="margin-bottom:10px"></div>
             <div class="row wrap">
@@ -468,7 +501,7 @@
         </div>
 
         <!-- Step 2: players -->
-        <div class="panel">
+        <div class="panel" id="playersPanel">
             <div class="section-title">{{ _("play_players_header", lang) }}</div>
             <div class="row">
                 <button id="avatarBtn" class="avatar-btn" type="button" title="{{ _('play_avatar_hint', lang) }}" onclick="cycleAvatar()"></button>
@@ -482,6 +515,7 @@
 
         <!-- Step 3: mode + start -->
         <div class="panel">
+            <div id="modeSection">
             <div class="section-title">{{ _("play_mode_header", lang) }}</div>
             <div class="pill-group" id="modeGroup">
                 <label class="pill checked" data-mode="standard">
@@ -498,10 +532,15 @@
                 </label>
             </div>
             <p id="modeHint" class="hint" style="margin-top:8px;display:none">{{ _("play_mode_anniversary_hint", lang) }}</p>
+            </div>
             <button id="startBtn" class="btn primary wide" style="margin-top:14px" onclick="startGame()" disabled>
                 &#127918;&nbsp;{{ _("play_start", lang) }}
             </button>
         </div>
+
+        <p style="text-align:center;margin-top:18px">
+            <button id="tourReplay" type="button" class="textlink" onclick="startTour()">&#127891;&nbsp;{{ _("play_tour_replay", lang) }}</button>
+        </p>
     </section>
 
     <!-- ══ Game view ═══════════════════════════════════════════════════ -->
@@ -512,9 +551,11 @@
                     <div id="roundLabel" class="round-label"></div>
                     <div id="dealerLabel" class="dealer-label"></div>
                 </div>
+                <div id="gameActions" class="row">
                 <button id="undoBtn" class="btn icon" onclick="undoRound()" title="{{ _('play_undo', lang) }}" aria-label="{{ _('play_undo', lang) }}">&#8617;</button>
                 <button class="btn icon" onclick="goHome()" title="{{ _('play_menu', lang) }}" aria-label="{{ _('play_menu', lang) }}">&#127968;</button>
                 <button id="optionsBtn" class="btn icon" onclick="openOptions()" title="{{ _('play_options', lang) }}" aria-label="{{ _('play_options', lang) }}" aria-haspopup="dialog">&#8943;</button>
+                </div>
             </div>
             <div class="tabs">
                 <button class="tab active" data-tab="players" onclick="setTab('players')">{{ _("play_tab_players", lang) }}</button>
@@ -662,6 +703,26 @@
     </div>
 </div>
 
+<!-- ══ Tutorial ════════════════════════════════════════════════════════ -->
+<div id="tour" class="tour" role="dialog" aria-modal="true" aria-labelledby="tourTitle" aria-describedby="tourText">
+    <div id="tourHole" class="tour-hole"></div>
+    <div id="tourBubble" class="tour-bubble">
+        <h2 id="tourTitle"></h2>
+        <p id="tourText"></p>
+        <div id="tourLangs" class="row wrap" style="margin-top:12px">
+            {% for code, name in language_names.items() %}
+            <a class="btn{% if code == lang %} current{% endif %}" href="?lang={{ code }}" lang="{{ code }}">{{ name }}</a>
+            {% endfor %}
+        </div>
+        <div class="row" style="align-items:center;margin-top:16px">
+            <button id="tourSkip" type="button" class="textlink" onclick="endTour()">{{ _("play_tour_skip", lang) }}</button>
+            <span id="tourProgress" class="hint" style="flex:1;text-align:right;font-style:normal"></span>
+            <button id="tourBack" type="button" class="btn" onclick="tourGo(-1)">{{ _("play_tour_back", lang) }}</button>
+            <button id="tourNext" type="button" class="btn primary" onclick="tourGo(1)"></button>
+        </div>
+    </div>
+</div>
+
 <!-- ══ Event overlay + toast ═══════════════════════════════════════════ -->
 <div id="eventOverlay" class="event-overlay">
     <div id="eventCard" class="event-card">
@@ -754,6 +815,19 @@ const T = {
     mode_annv:         {{ _("play_mode_anniversary", lang)|tojson }},
     cloud_label:       {{ _("play_cloud_label", lang)|tojson }},
     cloud_tooltip:     {{ _("play_cloud_tooltip", lang)|tojson }},
+    tour_next:         {{ _("play_tour_next", lang)|tojson }},
+    tour_finish:       {{ _("play_tour_finish", lang)|tojson }},
+    tour: {
+        welcome: [{{ _("play_tour_welcome_title", lang)|tojson }}, {{ _("play_tour_welcome_text", lang)|tojson }}],
+        group: [{{ _("play_tour_group_title", lang)|tojson }}, {{ _("play_tour_group_text", lang)|tojson }}],
+        players: [{{ _("play_tour_players_title", lang)|tojson }}, {{ _("play_tour_players_text", lang)|tojson }}],
+        mode: [{{ _("play_tour_mode_title", lang)|tojson }}, {{ _("play_tour_mode_text", lang)|tojson }}],
+        start: [{{ _("play_tour_start_title", lang)|tojson }}, {{ _("play_tour_start_text", lang)|tojson }}],
+        entry: [{{ _("play_tour_entry_title", lang)|tojson }}, {{ _("play_tour_entry_text", lang)|tojson }}],
+        complete: [{{ _("play_tour_complete_title", lang)|tojson }}, {{ _("play_tour_complete_text", lang)|tojson }}],
+        actions: [{{ _("play_tour_actions_title", lang)|tojson }}, {{ _("play_tour_actions_text", lang)|tojson }}],
+        done: [{{ _("play_tour_done_title", lang)|tojson }}, {{ _("play_tour_done_text", lang)|tojson }}],
+    },
     evt_leader:        {{ _("play_evt_leader", lang)|tojson }},
     evt_leader_sub:    {{ _("play_evt_leader_sub", lang)|tojson }},
     evt_fire:          {{ _("play_evt_fire", lang)|tojson }},
@@ -789,6 +863,7 @@ const MAX_PLAYERS = COLORS.length;
 const KEY_PAUSED  = "wizardPlay.paused";
 const KEY_PENDING = "wizardPlay.pending";
 const KEY_KNOWN   = "wizardPlay.knownGroups";
+const KEY_TOUR    = "wizardPlay.tutorialDone";
 
 const LS = {
     get(key, fallback) {
@@ -1119,7 +1194,8 @@ function buildSubmission(g, groupCode) {
 // ── Persistence ────────────────────────────────────────────────────────────
 
 function savePaused() {
-    if (!game || isGameOver(game)) return;
+    // The tutorial shows a sample game, which must never reach the storage.
+    if (!game || isGameOver(game) || tourState) return;
     LS.set(KEY_PAUSED, {
         game: game,
         bids: entryBids,
@@ -2316,6 +2392,163 @@ async function confirmCreate() {
     btn.disabled = false;
 }
 
+// ── Tutorial ───────────────────────────────────────────────────────────────
+// Highlights the real page, filled with sample players and a sample game. What
+// was there before is put aside and restored at the end. The full-screen layer
+// catches every tap, so only the tour itself reacts while it runs.
+
+const TOUR_STEPS = [
+    { key: "welcome",  view: "setup" },
+    { key: "group",    view: "setup", target: "groupPanel" },
+    { key: "players",  view: "setup", target: "playersPanel" },
+    { key: "mode",     view: "setup", target: "modeSection" },
+    { key: "start",    view: "setup", target: "startBtn" },
+    { key: "entry",    view: "game",  target: () => document.querySelector("#cards .pcard") },
+    { key: "complete", view: "game",  target: "completeBtn" },
+    { key: "actions",  view: "game",  target: "gameActions" },
+    { key: "done",     view: "setup" },
+];
+
+let tourState = null;   // null, or { index, saved } while the tour runs
+
+function tourDemoGame() {
+    const rounds = [[[1, 1], [0, 1], [2, 2]], [[0, 0], [1, 1], [0, 0]], [[1, 0], [0, 0], [0, 1]]];
+    return {
+        mode: "standard", round: 3, dealer0: 0, group: null, bombs: [false, false, false],
+        players: ["Anna", "Ben", "Cleo"].map((name, i) => ({
+            name: name, avatar: AVATARS[i],
+            rounds: rounds[i].map(r => ({ said: r[0], achieved: r[1] })),
+        })),
+    };
+}
+
+function startTour() {
+    if (tourState) return;
+    tourState = {
+        index: 0,
+        saved: { players: setupPlayers, game: game, bids: entryBids, mades: entryMades,
+                 clouds: entryClouds, bomb: entryBomb, tab: currentTab },
+    };
+    setupPlayers = ["Anna", "Ben", "Cleo"].map((name, i) => ({ name: name, avatar: AVATARS[i] }));
+    renderSetupPlayers();
+    game = tourDemoGame();
+    resetEntries();
+    setTab("players");
+    document.getElementById("tour").classList.add("open");
+    document.documentElement.style.overflow = "hidden";
+    showTourStep();
+}
+
+function endTour() {
+    if (!tourState) return;
+    const saved = tourState.saved;
+    LS.set(KEY_TOUR, true);
+    document.getElementById("tour").classList.remove("open");
+    document.documentElement.style.overflow = "";
+    setupPlayers = saved.players;
+    game = saved.game;
+    entryBids = saved.bids; entryMades = saved.mades; entryClouds = saved.clouds; entryBomb = saved.bomb;
+    currentTab = saved.tab;
+    tourState = null;
+    renderSetupPlayers();
+    showView("setup");
+}
+
+function tourGo(delta) {
+    if (!tourState) return;
+    const next = tourState.index + delta;
+    if (next < 0) return;
+    if (next >= TOUR_STEPS.length) { endTour(); return; }
+    tourState.index = next;
+    showTourStep();
+}
+
+function showTourStep() {
+    const index = tourState.index, step = TOUR_STEPS[index];
+    const first = index === 0, last = index === TOUR_STEPS.length - 1;
+    document.getElementById("tourTitle").textContent = T.tour[step.key][0];
+    document.getElementById("tourText").textContent = T.tour[step.key][1];
+    document.getElementById("tourProgress").textContent = (index + 1) + "/" + TOUR_STEPS.length;
+    document.getElementById("tourLangs").style.display = first ? "" : "none";
+    document.getElementById("tourSkip").style.visibility = last ? "hidden" : "";
+    document.getElementById("tourBack").style.display = first ? "none" : "";
+    document.getElementById("tourNext").textContent = last ? T.tour_finish : T.tour_next;
+    showView(step.view);
+    if (step.view === "game") renderGame();
+    scrollToTourTarget();
+    placeTour();
+    document.getElementById("tourNext").focus({ preventScroll: true });
+}
+
+function tourTarget() {
+    const target = TOUR_STEPS[tourState.index].target;
+    if (!target) return null;
+    return typeof target === "string" ? document.getElementById(target) : target();
+}
+
+const TOUR_PAD = 6, TOUR_GAP = 12;
+
+/** Scroll so that the target and the bubble fit on the screen together. */
+function scrollToTourTarget() {
+    const target = tourTarget();
+    if (!target) return;
+    target.scrollIntoView({ block: "center" });
+    // Space the bubble needs next to the target, on either side of it.
+    const need = document.getElementById("tourBubble").offsetHeight + TOUR_PAD + 2 * TOUR_GAP;
+    const H = window.innerHeight;
+    let r = target.getBoundingClientRect();
+    if (r.top >= need || H - r.bottom >= need) return;
+    window.scrollBy(0, r.top - need);              // room above, if the page can scroll that far
+    r = target.getBoundingClientRect();
+    // Else room below. Scrolling stops at whole pixels, hence the tolerance.
+    if (r.top < need - 1) window.scrollBy(0, r.bottom - (H - need));
+}
+
+/** Cut the hole around the target and put the bubble where there is room. */
+function placeTour() {
+    if (!tourState) return;
+    const hole = document.getElementById("tourHole");
+    const bubble = document.getElementById("tourBubble");
+    const target = tourTarget();
+    const W = document.documentElement.clientWidth, H = window.innerHeight;
+    const PAD = TOUR_PAD, GAP = TOUR_GAP;
+    hole.classList.toggle("none", !target);
+    let top, left;
+    if (target) {
+        const r = target.getBoundingClientRect();
+        hole.style.left = (r.left - PAD) + "px";
+        hole.style.top = (r.top - PAD) + "px";
+        hole.style.width = (r.width + 2 * PAD) + "px";
+        hole.style.height = (r.height + 2 * PAD) + "px";
+        const below = r.bottom + PAD + GAP;
+        const above = r.top - PAD - GAP - bubble.offsetHeight;
+        top = below + bubble.offsetHeight <= H || above < 0 ? below : above;
+        left = r.left + r.width / 2 - bubble.offsetWidth / 2;
+    } else {
+        // A hole without size: only its shadow, which covers the whole page.
+        hole.style.left = hole.style.top = "50%";
+        hole.style.width = hole.style.height = "0";
+        top = (H - bubble.offsetHeight) / 2;
+        left = (W - bubble.offsetWidth) / 2;
+    }
+    bubble.style.top = Math.max(GAP, Math.min(top, H - bubble.offsetHeight - GAP)) + "px";
+    bubble.style.left = Math.max(GAP, Math.min(left, W - bubble.offsetWidth - GAP)) + "px";
+}
+
+function onTourKey(e) {
+    if (e.key === "Escape") endTour();
+    else if (e.key === "ArrowRight") tourGo(1);
+    else if (e.key === "ArrowLeft") tourGo(-1);
+    else if (e.key === "Tab") {
+        // Keep the focus inside the bubble.
+        const items = Array.from(document.querySelectorAll("#tourBubble a, #tourBubble button"))
+            .filter(el => el.offsetParent !== null && getComputedStyle(el).visibility !== "hidden");
+        const at = items.indexOf(document.activeElement);
+        items[(at + (e.shiftKey ? -1 : 1) + items.length) % items.length].focus();
+    } else return;
+    e.preventDefault();
+}
+
 // ── Wiring ─────────────────────────────────────────────────────────────────
 
 (function init() {
@@ -2379,6 +2612,7 @@ async function confirmCreate() {
         });
     });
     document.addEventListener("keydown", e => {
+        if (tourState) { onTourKey(e); return; }
         if (e.key !== "Escape") return;
         MODALS.forEach(id => {
             if (document.getElementById(id).classList.contains("open")) closeModal(id);
@@ -2397,6 +2631,10 @@ async function confirmCreate() {
     refreshResumeBanner();
     refreshPendingBanner();
     showView("setup");
+
+    window.addEventListener("resize", placeTour);
+    window.addEventListener("scroll", placeTour, { passive: true });
+    if (!LS.get(KEY_TOUR, false)) startTour();
 })();
 </script>
 {% endblock %}
