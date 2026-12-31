@@ -378,7 +378,21 @@ class _SetupScreenState extends State<SetupScreen> {
   void _addPlayer() {
     final name = _nameController.text.trim();
     if (name.isEmpty) return;
-    if (_players.any((p) => p['name'] == name)) return;
+    // Like the leaderboard, treat "anna" and "Anna" as the same player.
+    final key = name.toLowerCase();
+    if (_players.any((p) => (p['name'] as String).toLowerCase() == key)) {
+      final settings = context.read<AppSettings>();
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(settings.t('duplicate_name')),
+            duration: settings.messageDuration,
+          ),
+        );
+      _nameFocus.requestFocus();
+      return;
+    }
     if (_players.length >= kPlayerColors.length) return;
     setState(() {
       _players.add({'name': name, 'avatar': _kAvatars[_avatarIndex]});

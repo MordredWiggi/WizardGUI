@@ -443,6 +443,7 @@ class SetupView(QtWidgets.QWidget):
 
         self._name_status = QtWidgets.QLabel()
         self._name_status.setFixedWidth(160)
+        self._name_status.setWordWrap(True)
         self._name_status.setStyleSheet(
             "font-size: 11px; background: transparent; border: none;"
         )
@@ -735,7 +736,7 @@ class SetupView(QtWidgets.QWidget):
         self._check_worker.start()
 
     def _on_player_check_result(self, name: str, exists) -> None:
-        if self._name_edit.text().strip() != name:
+        if self._name_edit.text().strip() != name or self._is_listed(name):
             return
         # If the group was cleared while the check was in flight, drop the result.
         if self._selected_group is None:
@@ -756,10 +757,20 @@ class SetupView(QtWidgets.QWidget):
 
     # ── Spieler-Verwaltung ────────────────────────────────────────────────────
 
+    def _is_listed(self, name: str) -> bool:
+        """Like the leaderboard, treat "anna" and "Anna" as the same player."""
+        return any(p["name"].lower() == name.lower() for p in self._players)
+
     def _add_player(self) -> None:
         name = self._name_edit.text().strip()
         avatar = self._avatar_combo.currentText()
-        if not name or any(p["name"] == name for p in self._players):
+        if not name:
+            return
+        if self._is_listed(name):
+            self._name_status.setText(t("duplicate_name"))
+            self._name_status.setStyleSheet(
+                f"font-size: 11px; color: {DANGER}; background: transparent; border: none;"
+            )
             return
         self._players.append({"name": name, "avatar": avatar})
         self._name_edit.clear()
@@ -769,6 +780,7 @@ class SetupView(QtWidgets.QWidget):
 
     def _remove_player(self, name: str) -> None:
         self._players = [p for p in self._players if p["name"] != name]
+        self._name_status.clear()
         self._rebuild_chips()
         self._update_state()
 
