@@ -1,0 +1,85 @@
+name: Tests
+
+# Runs on every push and pull request. Nothing is built or released here; the
+# release workflows stay separate.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  flutter:
+    name: Android app (analyze + tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          # Keep in sync with android-release.yml.
+          flutter-version: "3.41.6"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        working-directory: wizard_flutter
+        run: flutter pub get
+
+      # Only errors fail the job: the existing code base has style infos.
+      - name: Analyze
+        working-directory: wizard_flutter
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Test
+        working-directory: wizard_flutter
+        run: flutter test
+
+  desktop:
+    name: Desktop app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Qt system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1
+
+      - name: Install dependencies
+        run: |
+          pip install -r wizard_desktop/requirements.txt
+          pip install pytest
+
+      - name: Test
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest wizard_desktop/tests -q
+
+  backend:
+    name: Backend and website
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          pip install -r wizard_backend/requirements.txt
+          pip install pytest httpx playwright PyQt6
+          python -m playwright install --with-deps chromium
+
+      - name: Test
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest wizard_backend/tests -q
