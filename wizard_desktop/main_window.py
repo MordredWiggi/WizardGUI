@@ -153,6 +153,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self._game_view.request_save_plot.connect(self._on_save_plot)
         self._game_view.request_home.connect(self._on_home)
         self._game_view.round_submitted.connect(self._on_round_submitted)
+        self._game_view.game_changed.connect(self._auto_save_paused)
+        self._game_view.player_removed.connect(self._on_player_removed)
         self._game_view.game_ended_early.connect(self._on_game_ended_early)
         self._game_view.settings_changed.connect(self._on_settings_changed)
         self._stack.addWidget(self._game_view)
@@ -355,6 +357,9 @@ class MainWindow(QtWidgets.QMainWindow):
         if events.game_over:
             self._submit_to_leaderboard()
             QtCore.QTimer.singleShot(0, self._show_podium)
+
+    def _on_player_removed(self, name: str) -> None:
+        self._show_status(t("player_removed", name=name, n=self._game.total_rounds))
 
     def _on_game_ended_early(self) -> None:
         """The players stopped before the last round: same ending as usual."""

@@ -128,6 +128,99 @@ class WarningDialog(ThemedDialog):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# RemovePlayerDialog
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+class RemovePlayerDialog(ThemedDialog):
+    """Asks who leaves the running game and how long the others play on."""
+
+    def __init__(self, parent: QtWidgets.QWidget, game) -> None:
+        super().__init__(parent)
+        self._game = game
+        self.setWindowTitle(t("remove_title"))
+
+        width = 400
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.setSpacing(12)
+        layout.setContentsMargins(24, 24, 24, 20)
+
+        heading = f"font-size: 18px; font-weight: 700; color: {ACCENT}; background: transparent;"
+        hint = f"font-size: 13px; color: {TEXT_DIM}; background: transparent;"
+        title = QtWidgets.QLabel(t("remove_title"))
+        title.setStyleSheet(heading)
+        layout.addWidget(title)
+
+        # Nobody is preselected: removing the wrong player by just confirming
+        # must not be possible.
+        self._player_group = QtWidgets.QButtonGroup(self)
+        for seat, player in enumerate(game.players):
+            radio = QtWidgets.QRadioButton(
+                f"{player.avatar}  {player.name}  ({player.current_score})"
+            )
+            radio.setStyleSheet("QRadioButton { background: transparent; }")
+            self._player_group.addButton(radio, seat)
+            layout.addWidget(radio)
+        self._player_group.idToggled.connect(self._update_button)
+        layout.addWidget(_wrapped_label(t("remove_info"), hint, width))
+
+        # Both lengths are the same in very large rounds; then there is no choice.
+        self._length_group = QtWidgets.QButtonGroup(self)
+        normal, before = game.total_rounds_after_removal, game.total_rounds
+        if normal != before:
+            layout.addWidget(_sep())
+            question = QtWidgets.QLabel(t("remove_length_title"))
+            question.setStyleSheet(
+                f"font-size: 15px; font-weight: 600; color: {_text_color()}; background: transparent;"
+            )
+            layout.addWidget(question)
+            texts = (
+                t("remove_length_full", n=normal, players=game.num_players - 1),
+                t("remove_length_keep", n=before),
+            )
+            for index, text in enumerate(texts):
+                radio = QtWidgets.QRadioButton(text)
+                radio.setStyleSheet("QRadioButton { background: transparent; }")
+                radio.setChecked(index == 0)
+                self._length_group.addButton(radio, index)
+                layout.addWidget(radio)
+
+        layout.addWidget(_sep())
+        layout.addWidget(_wrapped_label(t("remove_undo_hint"), hint, width))
+
+        btn_row = QtWidgets.QHBoxLayout()
+        btn_row.addStretch()
+        self.btn_cancel = QtWidgets.QPushButton(t("cancel"))
+        self.btn_cancel.clicked.connect(self.reject)
+        self.btn_ok = QtWidgets.QPushButton()
+        self.btn_ok.setObjectName("danger")
+        self.btn_ok.clicked.connect(self.accept)
+        btn_row.addWidget(self.btn_cancel)
+        btn_row.addWidget(self.btn_ok)
+        layout.addLayout(btn_row)
+        self._update_button()
+
+    def _update_button(self, *_args) -> None:
+        seat = self.seat
+        self.btn_ok.setEnabled(seat is not None)
+        self.btn_ok.setText(
+            t("remove_player")
+            if seat is None
+            else t("remove_btn", name=self._game.players[seat].name)
+        )
+
+    @property
+    def seat(self) -> Optional[int]:
+        """Seat of the chosen player, or None while nobody is chosen."""
+        checked = self._player_group.checkedId()
+        return checked if checked >= 0 else None
+
+    @property
+    def keep_length(self) -> bool:
+        return self._length_group.checkedId() == 1
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # SaveGameDialog
 # ─────────────────────────────────────────────────────────────────────────────
 

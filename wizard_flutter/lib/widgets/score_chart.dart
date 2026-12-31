@@ -34,13 +34,18 @@ class _ScoreChartState extends State<ScoreChart> {
       );
     }
 
+    // Colours follow the seat at the start, so they survive a player leaving.
+    final seats = game.originalSeats;
+    Color colorOf(int index) =>
+        kPlayerColors[seats[index] % kPlayerColors.length];
+
     // Build line chart data
     final lines = <LineChartBarData>[];
 
     // Player lines
     for (var i = 0; i < game.players.length; i++) {
       final p = game.players[i];
-      final color = kPlayerColors[i % kPlayerColors.length];
+      final color = colorOf(i);
       final isTouched = _touchedLineIndex == i;
 
       lines.add(
@@ -109,7 +114,7 @@ class _ScoreChartState extends State<ScoreChart> {
               final originalIndex = game.players.indexWhere(
                 (pl) => pl.name == p.name,
               );
-              final color = kPlayerColors[originalIndex % kPlayerColors.length];
+              final color = colorOf(originalIndex);
               return Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -290,8 +295,7 @@ class _ScoreChartState extends State<ScoreChart> {
                         return null;
                       }
                       final p = game.players[s.barIndex];
-                      final color =
-                          kPlayerColors[s.barIndex % kPlayerColors.length];
+                      final color = colorOf(s.barIndex);
                       return LineTooltipItem(
                         '${p.avatar} ${p.name}\n${s.y.toInt()}',
                         TextStyle(color: color, fontSize: 12),

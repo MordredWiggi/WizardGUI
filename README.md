@@ -217,7 +217,9 @@ Both versions read and write the same JSON schema (`1.3`), so saves are cross-co
 
 **Games that were ended early** carry `"ended_early": true`. Such a game is final: it can't be continued or undone, and it is uploaded with `planned_rounds` so the server can scale the ELO changes to the share of rounds that was played. The key is omitted for all other games.
 
-Files with an older schema load unchanged (missing keys mean: no special cards, not ended early).
+**Games in which a player left** list only the remaining players under `players`. `"removed_players"` keeps what undo needs to bring somebody back (the player with their rounds, their seat, the round they left after, and the dealer and length before); they take no part in scores, results or ELO. `"total_rounds"` is only present when the group decided to keep the original length instead of switching to the usual length for fewer players.
+
+Files with an older schema load unchanged (missing keys mean: no special cards, not ended early, nobody left).
 
 Desktop save location: `~/.wizard_gui/games/`  
 Android save location: `<app documents>/wizard_gui/games/`
@@ -273,6 +275,7 @@ Bump both in the same commit and update the example above.
 | Tobi easter egg | ✅ | ✅ |
 | End-of-game podium | ✅ | ✅ |
 | End a game early (ELO scaled to rounds played) | ✅ | ✅ |
+| Remove a player from the running game | ✅ | ✅ |
 | Dark / light theme | ✅ | ✅ |
 | 4 languages (de/en/fr/hi) | ✅ | ✅ |
 | Plot image export | ✅ | — |

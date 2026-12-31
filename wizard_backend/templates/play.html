@@ -623,10 +623,30 @@
 <div id="optionsModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="optionsTitle">
     <div class="modal" style="width:340px">
         <h2 id="optionsTitle">{{ _("play_options", lang) }}</h2>
+        <button id="removeBtn" class="btn wide option" onclick="openRemove()">&#128682;&nbsp;{{ _("play_remove_player", lang) }}</button>
+        <p id="removeHint" class="hint" style="margin-top:4px">{{ _("play_remove_min_players", lang) }}</p>
         <button id="endEarlyBtn" class="btn wide option" onclick="endGameEarly()">&#127937;&nbsp;{{ _("play_end_early", lang) }}</button>
         <p id="endEarlyHint" class="hint" style="margin-top:4px">{{ _("play_end_early_need_round", lang) }}</p>
         <button class="btn wide option" onclick="newGame()">&#8635;&nbsp;{{ _("play_new", lang) }}</button>
         <button class="btn wide" style="margin-top:16px" onclick="closeModal('optionsModal')">{{ _("play_close", lang) }}</button>
+    </div>
+</div>
+
+<!-- ══ Remove a player ═════════════════════════════════════════════════ -->
+<div id="removeModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="removeTitle">
+    <div class="modal">
+        <h2 id="removeTitle">{{ _("play_remove_title", lang) }}</h2>
+        <div id="removePlayers" class="pill-group"></div>
+        <p class="hint" style="margin-top:8px">{{ _("play_remove_info", lang) }}</p>
+        <div id="removeLength">
+            <div class="section-title" style="margin-top:16px">{{ _("play_remove_length_title", lang) }}</div>
+            <div id="removeLengths" class="pill-group"></div>
+        </div>
+        <p class="hint" style="margin-top:12px">{{ _("play_remove_undo_hint", lang) }}</p>
+        <div class="row" style="margin-top:16px">
+            <button class="btn" style="flex:1" onclick="closeModal('removeModal')">{{ _("cancel", lang) }}</button>
+            <button id="confirmRemoveBtn" class="btn primary" style="flex:1;min-width:0;overflow-wrap:anywhere" onclick="confirmRemove()" disabled></button>
+        </div>
     </div>
 </div>
 
@@ -693,6 +713,12 @@ const T = {
     end_btn:           {{ _("play_end_early_btn", lang)|tojson }},
     ended_note:        {{ _("play_ended_early_note", lang)|tojson }},
     ended_elo:         {{ _("play_ended_early_elo", lang)|tojson }},
+    remove_player:     {{ _("play_remove_player", lang)|tojson }},
+    remove_btn:        {{ _("play_remove_btn", lang)|tojson }},
+    remove_full:       {{ _("play_remove_length_full", lang)|tojson }},
+    remove_keep:       {{ _("play_remove_length_keep", lang)|tojson }},
+    remove_undo:       {{ _("play_undo_remove_confirm", lang)|tojson }},
+    removed:           {{ _("play_player_removed", lang)|tojson }},
     chart_empty:       {{ _("play_chart_empty", lang)|tojson }},
     chart_average:     {{ _("play_chart_average", lang)|tojson }},
     group_tab_empty:   {{ _("play_group_tab_empty", lang)|tojson }},
@@ -861,7 +887,10 @@ function jsonAsciiString(s) {
 // ── Game model (mirrors GameControl / Player from the app) ─────────────────
 // game = { mode, players: [{name, avatar, rounds: [{said, achieved, cloud?}]}],
 //          round, dealer0, group, startedAt, bombs: [bool per round],
-//          endedEarly?: true once the players stopped before the last round }
+//          endedEarly?: true once the players stopped before the last round,
+//          totalRounds?: length kept from before a player left,
+//          removed?: [{player, seat, afterRound, dealer0, totalRounds}] }
+// Players who left are only kept so that undo can bring them back.
 // "anniversary" mode (Jubiläumsedition): standard scoring plus the special
 // cards — the bomb destroys one trick (round has one trick fewer) and the
 // cloud forces one player's bid ±1 (stored per round as `cloud`).
@@ -890,11 +919,60 @@ let nameCheckSeq = 0;
 let nameCheckCache = {};
 let nameCheckGroupCode = null;
 
-function totalRounds(g)   { return g.players.length ? Math.floor(60 / g.players.length) : 0; }
+const MIN_PLAYERS = 2;
+
+/** Rounds of a complete game: the 60 cards are dealt out in the last one. */
+function defaultRounds(n) { return n > 0 ? Math.floor(60 / n) : 0; }
+function totalRounds(g)   { return g.totalRounds || defaultRounds(g.players.length); }
 function cardsThisRound(g){ return g.round + 1; }
 function dealerIndex(g)   { return g.players.length ? (g.dealer0 + g.round) % g.players.length : 0; }
 function isGameOver(g)    { return !!g.endedEarly || g.round >= totalRounds(g); }
 function roundDisplay(g)  { return isGameOver(g) ? g.round : g.round + 1; }
+function canRemovePlayer(g) { return g.players.length > MIN_PLAYERS && !isGameOver(g); }
+
+/** The player that the next undo returns to the game, if any: a removal is
+ *  undone before the rounds that were played before it. */
+function undoBringsBack(g) {
+    const last = (g.removed || [])[(g.removed || []).length - 1];
+    return last && last.afterRound === g.round ? last.player : null;
+}
+
+/** Take a player out of the running game; the others keep their scores. */
+function removePlayerFromGame(g, seat, keepLength) {
+    let dealer = dealerIndex(g);
+    const length = totalRounds(g);
+    g.removed = g.removed || [];
+    g.removed.push({
+        player: g.players[seat], seat: seat, afterRound: g.round,
+        dealer0: g.dealer0, totalRounds: g.totalRounds || null,
+    });
+    g.players.splice(seat, 1);
+    const n = g.players.length;
+    // The dealer stays the same person. If the dealer left, the next player in
+    // seating order takes over, who now sits at the same index.
+    if (seat < dealer) dealer -= 1;
+    g.dealer0 = (((dealer - g.round) % n) + n) % n;
+    g.totalRounds = keepLength && length !== defaultRounds(n) ? length : null;
+}
+
+function undoRemoval(g) {
+    const last = g.removed.pop();
+    g.players.splice(last.seat, 0, last.player);
+    g.dealer0 = last.dealer0;
+    g.totalRounds = last.totalRounds;
+    return last.seat;
+}
+
+/** Seat of every player at the start. Colours follow it, so nobody changes
+ *  colour when somebody else leaves. */
+function originalSeats(g) {
+    const removed = g.removed || [];
+    const seats = [];
+    for (let i = 0; i < g.players.length + removed.length; i++) seats.push(i);
+    removed.forEach(r => seats.splice(r.seat, 1));
+    return seats;
+}
+
 /** Share of the game that was played, as a whole percentage. */
 function completionPercent(g) {
     const total = totalRounds(g);
@@ -1102,7 +1180,7 @@ function showEvent(emoji, title, subtitle, color) {
     eventTimer = setTimeout(() => overlay.classList.remove("open"), 2600);
 }
 
-const MODALS = ["joinModal", "createModal", "optionsModal", "confirmModal"];
+const MODALS = ["joinModal", "createModal", "optionsModal", "removeModal", "confirmModal"];
 
 let confirmResolve = null;
 function askConfirm(text, okLabel, title) {
@@ -1411,7 +1489,7 @@ function renderGame() {
     // Once the game is over the podium is on its way and the result is being
     // uploaded, so nothing may change any more.
     const over = isGameOver(game);
-    document.getElementById("undoBtn").disabled = game.round === 0 || over;
+    document.getElementById("undoBtn").disabled = over || (game.round === 0 && !undoBringsBack(game));
     document.getElementById("optionsBtn").disabled = over;
     document.getElementById("bombPill").style.display = isAnniversary(game) ? "" : "none";
     renderCards();
@@ -1422,8 +1500,9 @@ function renderCards() {
     const leaders = leaderNames(game);
     const max = cardsThisRound(game);
     const dealerIdx = dealerIndex(game);
+    const seats = originalSeats(game);
     const html = game.players.map((p, i) => {
-        const color = COLORS[i % COLORS.length];
+        const color = COLORS[seats[i] % COLORS.length];
         const delta = game.round > 0 ? lastDelta(p) : 0;
         const deltaHtml = delta !== 0
             ? '<span class="delta ' + (delta > 0 ? "up" : "down") + '">' + (delta > 0 ? "+" : "") + delta + "</span>"
@@ -1686,9 +1765,20 @@ function checkTobi() {
 }
 
 async function undoRound() {
-    if (!game || game.round === 0 || isGameOver(game)) return;
-    const ok = await askConfirm(T.undo_confirm, T.undo);
-    if (!ok) return;
+    if (!game || isGameOver(game)) return;
+    const back = undoBringsBack(game);
+    if (!back && game.round === 0) return;
+    const ok = await askConfirm(back ? fmt(T.remove_undo, { name: back.name }) : T.undo_confirm, T.undo);
+    if (!ok || !game) return;
+    if (back) {
+        // Same round as before, only with one more player: keep what the
+        // others have entered already.
+        const seat = undoRemoval(game);
+        [entryBids, entryMades, entryClouds].forEach(list => list.splice(seat, 0, 0));
+        savePaused();
+        renderGame();
+        return;
+    }
     game.players.forEach(p => p.rounds.pop());
     if (game.bombs && game.bombs.length) game.bombs.pop();
     game.round -= 1;
@@ -1701,10 +1791,66 @@ async function undoRound() {
 
 function openOptions() {
     if (!game || isGameOver(game)) return;
+    const canRemove = canRemovePlayer(game);
+    document.getElementById("removeBtn").disabled = !canRemove;
+    document.getElementById("removeHint").style.display = canRemove ? "none" : "";
     const canEnd = game.round > 0;
     document.getElementById("endEarlyBtn").disabled = !canEnd;
     document.getElementById("endEarlyHint").style.display = canEnd ? "none" : "";
     document.getElementById("optionsModal").classList.add("open");
+}
+
+/** One selectable row, in the same style as the game mode choice. */
+function choiceHtml(name, value, label, checked) {
+    return '<label class="pill' + (checked ? " checked" : "") + '" style="flex-basis:100%">' +
+        '<input type="radio" name="' + name + '" value="' + value + '"' + (checked ? " checked" : "") + ">" +
+        '<span style="min-width:0;overflow-wrap:anywhere">' + esc(label) + "</span></label>";
+}
+
+function chosen(name) {
+    const input = document.querySelector('input[name="' + name + '"]:checked');
+    return input ? Number(input.value) : null;
+}
+
+function openRemove() {
+    closeModal("optionsModal");
+    if (!game || !canRemovePlayer(game)) return;
+    // Nobody is preselected: removing the wrong player by just confirming must
+    // not be possible.
+    document.getElementById("removePlayers").innerHTML = game.players.map((p, i) =>
+        choiceHtml("leaver", i, p.avatar + " " + p.name + " (" + currentScore(p) + ")", false)
+    ).join("");
+    // Both lengths are the same in very large rounds; then there is no choice.
+    const others = game.players.length - 1;
+    const normal = defaultRounds(others), before = totalRounds(game);
+    document.getElementById("removeLength").style.display = normal === before ? "none" : "";
+    document.getElementById("removeLengths").innerHTML =
+        choiceHtml("leaveLength", 0, fmt(T.remove_full, { n: normal, players: others }), true) +
+        choiceHtml("leaveLength", 1, fmt(T.remove_keep, { n: before }), false);
+    updateRemoveModal();
+    document.getElementById("removeModal").classList.add("open");
+}
+
+function updateRemoveModal() {
+    document.querySelectorAll("#removeModal .pill").forEach(pill => {
+        pill.classList.toggle("checked", pill.querySelector("input").checked);
+    });
+    const seat = chosen("leaver");
+    const btn = document.getElementById("confirmRemoveBtn");
+    btn.disabled = seat === null;
+    btn.textContent = seat === null ? T.remove_player : fmt(T.remove_btn, { name: game.players[seat].name });
+}
+
+function confirmRemove() {
+    const seat = chosen("leaver");
+    if (seat === null || !game || !canRemovePlayer(game)) return;
+    const name = game.players[seat].name;
+    removePlayerFromGame(game, seat, chosen("leaveLength") === 1);
+    [entryBids, entryMades, entryClouds].forEach(list => list.splice(seat, 1));
+    closeModal("removeModal");
+    savePaused();
+    renderGame();
+    toast(fmt(T.removed, { name: name, n: totalRounds(game) }));
 }
 
 /** True when numbers were typed in for a round that isn't completed. */
@@ -1873,6 +2019,7 @@ function renderChart() {
         return;
     }
 
+    const seats = originalSeats(game);
     const series = game.players.map(p => scoreSeries(p.rounds, game.mode));
     const rounds = game.round;
     const averages = [];
@@ -1918,7 +2065,7 @@ function renderChart() {
            averages.map((v, i) => px(i) + "," + py(v)).join(" ") + '"/>';
 
     series.forEach((s, idx) => {
-        const color = COLORS[idx % COLORS.length];
+        const color = COLORS[seats[idx] % COLORS.length];
         svg += '<polyline fill="none" stroke="' + color + '" stroke-width="2" stroke-linejoin="round" points="' +
                s.map((v, i) => px(i) + "," + py(v)).join(" ") + '"/>';
         s.forEach((v, i) => {
@@ -1932,7 +2079,7 @@ function renderChart() {
 
     // Legend, highest score first
     const order = game.players
-        .map((p, i) => ({ player: p, index: i, score: currentScore(p) }))
+        .map((p, i) => ({ player: p, index: seats[i], score: currentScore(p) }))
         .sort((a, b) => b.score - a.score);
     legend.innerHTML = order.map(e =>
         '<span style="color:' + COLORS[e.index % COLORS.length] + '">' +
@@ -2222,6 +2369,8 @@ async function confirmCreate() {
     document.getElementById("newGroupCode").addEventListener("input", e => {
         e.target.value = e.target.value.replace(/\D/g, "").slice(0, 4);
     });
+
+    document.getElementById("removeModal").addEventListener("change", updateRemoveModal);
 
     // Tapping the dimmed backdrop closes a modal; Escape does the same.
     MODALS.forEach(id => {

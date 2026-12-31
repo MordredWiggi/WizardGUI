@@ -210,6 +210,18 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "play_end_early_need_round": "Complete at least one round first.",
         "play_ended_early_note": "Ended early after {n} of {total} rounds",
         "play_ended_early_elo": "ELO changes count {pct}%",
+        # Play: remove a player from the running game
+        "play_remove_player": "Remove a player",
+        "play_remove_title": "Who is leaving?",
+        "play_remove_info": "This player is removed completely: no result, no ELO. Everyone else keeps their points.",
+        "play_remove_length_title": "How long do the others play on?",
+        "play_remove_length_full": "Until round {n} (a normal {players}-player game)",
+        "play_remove_length_keep": "Until round {n} (length as before)",
+        "play_remove_undo_hint": "Picked the wrong player? Undo brings them back.",
+        "play_remove_btn": "Remove {name}",
+        "play_remove_min_players": "Not possible with 2 players. End the game early instead.",
+        "play_undo_remove_confirm": "Bring {name} back into the game?",
+        "play_player_removed": "{name} has left. Playing on until round {n}.",
     },
     "de": {
         # Nav
@@ -411,6 +423,18 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "play_end_early_need_round": "Schließt zuerst mindestens eine Runde ab.",
         "play_ended_early_note": "Vorzeitig beendet nach {n} von {total} Runden",
         "play_ended_early_elo": "ELO-Änderungen zählen zu {pct} %",
+        # Play: remove a player from the running game
+        "play_remove_player": "Spieler entfernen",
+        "play_remove_title": "Wer geht?",
+        "play_remove_info": "Diese Person wird ganz entfernt: kein Ergebnis, keine ELO. Alle anderen behalten ihre Punkte.",
+        "play_remove_length_title": "Wie lange spielen die anderen weiter?",
+        "play_remove_length_full": "Bis Runde {n} (normales Spiel mit {players} Spielern)",
+        "play_remove_length_keep": "Bis Runde {n} (Länge wie bisher)",
+        "play_remove_undo_hint": "Falsche Person gewählt? „Rückgängig“ holt sie zurück.",
+        "play_remove_btn": "{name} entfernen",
+        "play_remove_min_players": "Mit 2 Spielern nicht möglich. Beendet das Spiel stattdessen vorzeitig.",
+        "play_undo_remove_confirm": "{name} zurück ins Spiel holen?",
+        "play_player_removed": "{name} ist raus. Weiter bis Runde {n}.",
     },
     "fr": {
         # Nav
@@ -610,6 +634,18 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "play_end_early_need_round": "Terminez d'abord au moins une manche.",
         "play_ended_early_note": "Terminée plus tôt après {n} manches sur {total}",
         "play_ended_early_elo": "Les variations d'ELO comptent à {pct} %",
+        # Play: remove a player from the running game
+        "play_remove_player": "Retirer un joueur",
+        "play_remove_title": "Qui s'en va ?",
+        "play_remove_info": "Ce joueur est retiré complètement : ni résultat, ni ELO. Les autres gardent leurs points.",
+        "play_remove_length_title": "Jusqu'où les autres continuent-ils ?",
+        "play_remove_length_full": "Jusqu'à la manche {n} (partie normale à {players})",
+        "play_remove_length_keep": "Jusqu'à la manche {n} (durée inchangée)",
+        "play_remove_undo_hint": "Mauvais joueur ? « Annuler » le fait revenir.",
+        "play_remove_btn": "Retirer {name}",
+        "play_remove_min_players": "Impossible à 2 joueurs. Terminez plutôt la partie plus tôt.",
+        "play_undo_remove_confirm": "Faire revenir {name} dans la partie ?",
+        "play_player_removed": "{name} est parti. On continue jusqu'à la manche {n}.",
     },
     "hi": {
         # Nav
@@ -809,5 +845,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "play_end_early_need_round": "पहले कम से कम एक राउंड पूरा करें।",
         "play_ended_early_note": "{total} में से {n} राउंड के बाद जल्दी समाप्त",
         "play_ended_early_elo": "ELO बदलाव {pct}% गिने जाते हैं",
+        # Play: remove a player from the running game
+        "play_remove_player": "खिलाड़ी हटाएँ",
+        "play_remove_title": "कौन जा रहा है?",
+        "play_remove_info": "यह खिलाड़ी पूरी तरह हटा दिया जाएगा: न परिणाम, न ELO। बाकी सभी के अंक बने रहेंगे।",
+        "play_remove_length_title": "बाकी कब तक खेलेंगे?",
+        "play_remove_length_full": "राउंड {n} तक ({players} खिलाड़ियों का सामान्य खेल)",
+        "play_remove_length_keep": "राउंड {n} तक (पहले जितनी लंबाई)",
+        "play_remove_undo_hint": "गलत खिलाड़ी चुना? पूर्ववत करने पर वह वापस आ जाएगा।",
+        "play_remove_btn": "{name} को हटाएँ",
+        "play_remove_min_players": "2 खिलाड़ियों के साथ संभव नहीं। इसके बजाय खेल जल्दी समाप्त करें।",
+        "play_undo_remove_confirm": "{name} को खेल में वापस लाएँ?",
+        "play_player_removed": "{name} चला गया। राउंड {n} तक खेल जारी।",
     },
 }

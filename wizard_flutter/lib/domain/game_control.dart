@@ -6,6 +6,7 @@ import 'round_events.dart';
 
 /// Number of cards in the deck; the last round deals (almost) all of them.
 const int kDeckSize = 60;
+const int kMinPlayers = 2;
 
 /// Rounds of a complete game with [numPlayers] players.
 int defaultTotalRounds(int numPlayers) =>
@@ -15,8 +16,14 @@ int defaultTotalRounds(int numPlayers) =>
 // so save lists and uploads don't have to rebuild a full GameControl.
 
 /// Number of rounds a serialised game is meant to last.
-int plannedRounds(Map game) =>
-    defaultTotalRounds((game['players'] as List? ?? const []).length);
+///
+/// Normally given by the number of players. A stored "total_rounds" overrides
+/// it: the group kept the original length after somebody had left.
+int plannedRounds(Map game) {
+  final override = game['total_rounds'];
+  if (override is int && override > 0) return override;
+  return defaultTotalRounds((game['players'] as List? ?? const []).length);
+}
 
 /// True when a serialised game is over and must not be continued.
 bool isFinishedGame(Map game) {
@@ -30,6 +37,51 @@ bool isFinishedGame(Map game) {
 int completionPercentOf(int roundsPlayed, int totalRounds) => totalRounds <= 0
     ? 100
     : min(100, (200 * roundsPlayed + totalRounds) ~/ (2 * totalRounds));
+
+/// A player who left mid-game, plus what is needed to undo that.
+///
+/// Only kept for undo: removed players take no part in scores, results or ELO.
+class RemovedPlayer {
+  final Player player;
+
+  /// Position in the player list at that moment.
+  final int seat;
+  final int afterRound;
+
+  /// Values of the game before the removal.
+  final int initialDealerIndex;
+  final int? totalRounds;
+
+  const RemovedPlayer({
+    required this.player,
+    required this.seat,
+    required this.afterRound,
+    required this.initialDealerIndex,
+    required this.totalRounds,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'player': player.toJson(),
+    'seat': seat,
+    'after_round': afterRound,
+    'initial_dealer_index': initialDealerIndex,
+    'total_rounds': totalRounds,
+  };
+
+  factory RemovedPlayer.fromJson(
+    Map<String, dynamic> json, {
+    required GameMode gameMode,
+  }) => RemovedPlayer(
+    player: Player.fromJson(
+      Map<String, dynamic>.from(json['player'] as Map),
+      gameMode: gameMode,
+    ),
+    seat: json['seat'] as int,
+    afterRound: json['after_round'] as int,
+    initialDealerIndex: json['initial_dealer_index'] as int,
+    totalRounds: json['total_rounds'] as int?,
+  );
+}
 
 /// Central model holding the complete state of one game.
 /// Mirrors Python GameControl class with immutable-style mutation.
@@ -48,6 +100,11 @@ class GameControl {
   /// from then on: no more rounds and no undo.
   final bool endedEarly;
 
+  /// Set when the group kept the original length after a player had left; null
+  /// means the usual length for the number of players.
+  final int? totalRoundsOverride;
+  final List<RemovedPlayer> removedPlayers;
+
   GameControl({
     required List<Map<String, dynamic>> playerData,
     int? initialDealerIndex,
@@ -55,6 +112,8 @@ class GameControl {
   }) : roundNumber = 0,
        bombs = const [],
        endedEarly = false,
+       totalRoundsOverride = null,
+       removedPlayers = const [],
        initialDealerIndex =
            initialDealerIndex ??
            (playerData.isEmpty ? 0 : Random().nextInt(playerData.length)),
@@ -75,6 +134,8 @@ class GameControl {
     required this.initialDealerIndex,
     this.bombs = const [],
     this.endedEarly = false,
+    this.totalRoundsOverride,
+    this.removedPlayers = const [],
   });
 
   // --- derived properties --------------------------------------------------
@@ -82,8 +143,9 @@ class GameControl {
   int get numPlayers => players.length;
   List<String> get playerNames => players.map((p) => p.name).toList();
 
-  /// Total rounds = 60 ÷ num_players (Wizard rule).
-  int get totalRounds => defaultTotalRounds(numPlayers);
+  /// Total rounds = 60 ÷ num_players (Wizard rule), unless the group kept the
+  /// original length after somebody had left.
+  int get totalRounds => totalRoundsOverride ?? defaultTotalRounds(numPlayers);
 
   /// True when all rounds have been played or the game was ended early.
   bool get isGameOver => endedEarly || roundNumber >= totalRounds;
@@ -91,7 +153,31 @@ class GameControl {
   /// At least one round is needed for a result.
   bool get canEndEarly => roundNumber > 0 && !isGameOver;
 
-  bool get canUndo => roundNumber > 0 && !endedEarly;
+  bool get canUndo =>
+      !endedEarly && (roundNumber > 0 || undoBringsBack != null);
+
+  /// The player that the next undo returns to the game, if any. Undo goes back
+  /// step by step: a removal is undone before the rounds played before it.
+  Player? get undoBringsBack {
+    if (removedPlayers.isEmpty || endedEarly) return null;
+    final last = removedPlayers.last;
+    return last.afterRound == roundNumber ? last.player : null;
+  }
+
+  bool get canRemovePlayer => numPlayers > kMinPlayers && !isGameOver;
+
+  /// Length of a normal game with one player less.
+  int get totalRoundsAfterRemoval => defaultTotalRounds(numPlayers - 1);
+
+  /// Seat of every player at the start of the game. Colours are assigned by
+  /// this, so nobody changes colour when somebody else leaves.
+  List<int> get originalSeats {
+    final seats = List.generate(numPlayers + removedPlayers.length, (i) => i);
+    for (final removed in removedPlayers) {
+      seats.removeAt(removed.seat);
+    }
+    return seats;
+  }
 
   int get completionPercent => completionPercentOf(roundNumber, totalRounds);
 
@@ -164,6 +250,8 @@ class GameControl {
       roundNumber: roundNumber + 1,
       initialDealerIndex: initialDealerIndex,
       bombs: [...bombs, bombPlayed],
+      totalRoundsOverride: totalRoundsOverride,
+      removedPlayers: removedPlayers,
     );
 
     final newLeader = updated.leader;
@@ -196,13 +284,64 @@ class GameControl {
 
   /// Returns updated game with last round reversed, or same game if no rounds.
   GameControl undoRound() {
-    if (!canUndo) return this;
+    if (!canUndo || roundNumber == 0) return this;
     return GameControl._raw(
       gameMode: gameMode,
       players: players.map((p) => p.undoRound()).toList(),
       roundNumber: roundNumber - 1,
       initialDealerIndex: initialDealerIndex,
       bombs: bombs.isEmpty ? bombs : bombs.sublist(0, bombs.length - 1),
+      totalRoundsOverride: totalRoundsOverride,
+      removedPlayers: removedPlayers,
+    );
+  }
+
+  /// Take a player out of the running game. The others keep their scores and
+  /// play on, either to the end of a normal game with one player less or, with
+  /// [keepLength], for as many rounds as planned before. Returns the same game
+  /// when that is not possible.
+  GameControl removePlayer(int seat, {bool keepLength = false}) {
+    if (!canRemovePlayer || seat < 0 || seat >= numPlayers) return this;
+    final remaining = [...players]..removeAt(seat);
+    // The dealer stays the same person. If the dealer left, the next player in
+    // seating order takes over, who now sits at the same index.
+    var dealer = currentDealerIndex;
+    if (seat < dealer) dealer--;
+    final normal = defaultTotalRounds(remaining.length);
+    return GameControl._raw(
+      gameMode: gameMode,
+      players: remaining,
+      roundNumber: roundNumber,
+      initialDealerIndex: (dealer - roundNumber) % remaining.length,
+      bombs: bombs,
+      totalRoundsOverride: keepLength && totalRounds != normal
+          ? totalRounds
+          : null,
+      removedPlayers: [
+        ...removedPlayers,
+        RemovedPlayer(
+          player: players[seat],
+          seat: seat,
+          afterRound: roundNumber,
+          initialDealerIndex: initialDealerIndex,
+          totalRounds: totalRoundsOverride,
+        ),
+      ],
+    );
+  }
+
+  /// Take back the last step: a removed player or the last round.
+  GameControl undo() {
+    if (undoBringsBack == null) return undoRound();
+    final last = removedPlayers.last;
+    return GameControl._raw(
+      gameMode: gameMode,
+      players: [...players]..insert(last.seat, last.player),
+      roundNumber: roundNumber,
+      initialDealerIndex: last.initialDealerIndex,
+      bombs: bombs,
+      totalRoundsOverride: last.totalRounds,
+      removedPlayers: removedPlayers.sublist(0, removedPlayers.length - 1),
     );
   }
 
@@ -217,6 +356,8 @@ class GameControl {
       initialDealerIndex: initialDealerIndex,
       bombs: bombs,
       endedEarly: true,
+      totalRoundsOverride: totalRoundsOverride,
+      removedPlayers: removedPlayers,
     );
   }
 
@@ -229,6 +370,9 @@ class GameControl {
     'game_mode': gameMode.toJson(),
     if (gameMode == GameMode.anniversary) 'bombs': bombs,
     if (endedEarly) 'ended_early': true,
+    if (totalRoundsOverride != null) 'total_rounds': totalRoundsOverride,
+    if (removedPlayers.isNotEmpty)
+      'removed_players': removedPlayers.map((r) => r.toJson()).toList(),
   };
 
   factory GameControl.fromJson(Map<String, dynamic> json) {
@@ -252,6 +396,17 @@ class GameControl {
           .map((b) => b == true)
           .toList(),
       endedEarly: json['ended_early'] == true,
+      totalRoundsOverride: json['total_rounds'] == null
+          ? null
+          : plannedRounds(json),
+      removedPlayers: ((json['removed_players'] as List?) ?? const [])
+          .map(
+            (r) => RemovedPlayer.fromJson(
+              Map<String, dynamic>.from(r as Map),
+              gameMode: gameMode,
+            ),
+          )
+          .toList(),
     );
   }
 }

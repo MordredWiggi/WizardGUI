@@ -17,9 +17,10 @@ import '../widgets/leaderboard_tabs.dart';
 import '../main.dart' show rootScaffoldMessengerKey;
 import 'setup_screen.dart';
 import 'podium_screen.dart';
+import 'remove_player_dialog.dart';
 import 'settings_screen.dart';
 
-enum _GameAction { endEarly, newGame }
+enum _GameAction { removePlayer, endEarly, newGame }
 
 class GameScreen extends StatefulWidget {
   const GameScreen({super.key});
@@ -427,8 +428,45 @@ class _GameScreenState extends State<GameScreen>
     _openPodium();
   }
 
+  /// Take somebody who has to leave out of the running game.
+  Future<void> _onRemovePlayer() async {
+    final settings = context.read<AppSettings>();
+    final notifier = context.read<GameNotifier>();
+    final game = notifier.game;
+    if (game == null || !game.canRemovePlayer) return;
+    final choice = await showDialog<RemovePlayerChoice>(
+      context: context,
+      builder: (_) => RemovePlayerDialog(game: game),
+    );
+    if (choice == null || !mounted) return;
+    final name = game.players[choice.seat].name;
+    if (!notifier.removePlayer(choice.seat, keepLength: choice.keepLength)) {
+      return;
+    }
+    notifier.autoSave();
+    // Everybody else keeps the numbers entered for the current round.
+    setState(() {
+      for (final entries in [_bids, _mades, _clouds]) {
+        entries.removeAt(choice.seat);
+      }
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          settings.t('player_removed', {
+            'name': name,
+            'n': notifier.game!.totalRounds.toString(),
+          }),
+        ),
+        duration: settings.messageDuration,
+      ),
+    );
+  }
+
   void _onGameAction(_GameAction action) {
     switch (action) {
+      case _GameAction.removePlayer:
+        _onRemovePlayer();
       case _GameAction.endEarly:
         _onEndEarly();
       case _GameAction.newGame:
@@ -504,11 +542,17 @@ class _GameScreenState extends State<GameScreen>
 
   Future<void> _onUndo() async {
     final settings = context.read<AppSettings>();
+    final notifier = context.read<GameNotifier>();
+    final back = notifier.game?.undoBringsBack;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(settings.t('warning_title')),
-        content: Text(settings.t('undo_confirm')),
+        content: Text(
+          back == null
+              ? settings.t('undo_confirm')
+              : settings.t('undo_remove_confirm', {'name': back.name}),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -521,10 +565,20 @@ class _GameScreenState extends State<GameScreen>
         ],
       ),
     );
-    if (confirmed == true && mounted) {
-      context.read<GameNotifier>().undoRound();
+    if (confirmed != true || !mounted || !notifier.undo()) return;
+    notifier.autoSave();
+    if (back == null) {
       _resetEntries();
+      return;
     }
+    // Same round as before, only with one more player: keep what the others
+    // have entered already.
+    final seat = notifier.game!.players.indexOf(back);
+    setState(() {
+      for (final entries in [_bids, _mades, _clouds]) {
+        entries.insert(seat, 0);
+      }
+    });
   }
 
   Future<void> _onSave() async {
@@ -771,6 +825,17 @@ class _GameScreenState extends State<GameScreen>
                   onSelected: _onGameAction,
                   itemBuilder: (_) => [
                     PopupMenuItem(
+                      value: _GameAction.removePlayer,
+                      enabled: game.canRemovePlayer,
+                      child: _MenuEntry(
+                        icon: Icons.person_remove_outlined,
+                        label: t('remove_player'),
+                        hint: game.numPlayers <= kMinPlayers
+                            ? t('remove_min_players')
+                            : null,
+                      ),
+                    ),
+                    PopupMenuItem(
                       value: _GameAction.endEarly,
                       enabled: game.canEndEarly,
                       child: _MenuEntry(
@@ -919,6 +984,8 @@ class _Layer1 extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Colours follow the seat at the start, so they survive a player leaving.
+    final seats = game.originalSeats;
     return Column(
       children: [
         // Bid counter banner
@@ -992,7 +1059,7 @@ class _Layer1 extends StatelessWidget {
               final p = game.players[i];
               return PlayerEntryCard(
                 player: p,
-                color: kPlayerColors[i % kPlayerColors.length],
+                color: kPlayerColors[seats[i] % kPlayerColors.length],
                 playerIndex: i,
                 maxBid: game.cardsThisRound,
                 isDealer: game.currentDealerIndex == i,

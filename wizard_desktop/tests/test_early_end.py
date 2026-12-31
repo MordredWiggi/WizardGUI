@@ -5,15 +5,13 @@ from __future__ import annotations
 import json
 
 import pytest
-from PyQt6 import QtWidgets
 
-import dialogs
 import main_window
 from game_control import GameControl, completion_percent, is_finished, planned_rounds
 from game_view import GameView
 from helpers import enter_round, new_game, play_rounds
 from leaderboard_client import build_game_submission, compute_game_hash
-from save_manager import SaveManager
+from window import FakeDialogs, start, window  # noqa: F401  (window is a fixture)
 
 
 # ── Model ───────────────────────────────────────────────────────────────────
@@ -85,65 +83,8 @@ def test_submission_carries_the_planned_length_only_when_ended_early():
 # ── User flow ───────────────────────────────────────────────────────────────
 
 
-class FakeDialogs:
-    """Answers every WarningDialog and remembers what it said."""
-
-    def __init__(self, monkeypatch, answer=True):
-        self.answer = answer
-        self.messages: list[str] = []
-        self.buttons: list[str] = []
-        outer = self
-
-        def fake_exec(dialog):
-            texts = [w.text() for w in dialog.findChildren(QtWidgets.QLabel)]
-            outer.messages.append("\n".join(texts))
-            outer.buttons.append(dialog.btn_ok.text())
-            return outer.answer
-
-        monkeypatch.setattr(dialogs.WarningDialog, "exec", fake_exec)
-
-
-@pytest.fixture
-def window(qapp, tmp_path, monkeypatch):
-    """The real main window with its own save folder and no network."""
-    monkeypatch.setattr(main_window, "SaveManager", lambda: SaveManager(tmp_path / "games"))
-    monkeypatch.setattr(main_window.MainWindow, "_check_migration", lambda self: None)
-    monkeypatch.setattr(main_window.MainWindow, "_retry_pending_sync", lambda self: None)
-    win = main_window.MainWindow()
-    win.submitted = []
-    win.podiums = []
-
-    class FakeWorker:
-        def __init__(self, client, payload):
-            win.submitted.append(payload)
-            self.finished = self
-
-        def connect(self, slot):
-            self.slot = slot
-
-        def start(self):
-            pass
-
-    monkeypatch.setattr("leaderboard_client.GameSubmitWorker", FakeWorker)
-
-    def fake_podium(dialog):
-        note = dialog.findChild(QtWidgets.QLabel, "podium_note")
-        win.podiums.append(note.text() if note else "")
-        return False  # closed with X: the finished game stays visible
-
-    monkeypatch.setattr(dialogs.PodiumDialog, "exec", fake_podium)
-    yield win
-    win.close()
-    win.deleteLater()
-
-
-def _start(window, names=("A", "B", "C"), group={"name": "G", "code": "1234"}):
-    window._on_start_game([{"name": n} for n in names], "standard", group)
-    return window._game_view
-
-
 def test_cancelling_the_confirmation_changes_nothing(window, monkeypatch):
-    view = _start(window)
+    view = start(window)
     enter_round(view)
     FakeDialogs(monkeypatch, answer=False)
     view.btn_end_early.click()
@@ -153,7 +94,7 @@ def test_cancelling_the_confirmation_changes_nothing(window, monkeypatch):
 
 
 def test_full_flow_submits_scaled_game_and_locks_it(window, monkeypatch):
-    view = _start(window)
+    view = start(window)
     assert not view.btn_end_early.isEnabled()  # nothing to rate yet
     for _ in range(3):
         enter_round(view)
@@ -180,7 +121,7 @@ def test_full_flow_submits_scaled_game_and_locks_it(window, monkeypatch):
 
 
 def test_open_entries_are_mentioned(window, monkeypatch):
-    view = _start(window)
+    view = start(window)
     enter_round(view)
     asked = FakeDialogs(monkeypatch, answer=False)
     view._on_end_early()
@@ -194,7 +135,7 @@ def test_open_entries_are_mentioned(window, monkeypatch):
 
 
 def test_failed_upload_is_retried_with_the_same_scaling(window, monkeypatch):
-    view = _start(window)
+    view = start(window)
     enter_round(view)
     FakeDialogs(monkeypatch)
     view._on_end_early()
@@ -208,7 +149,7 @@ def test_failed_upload_is_retried_with_the_same_scaling(window, monkeypatch):
 
 
 def test_game_without_group_is_kept_for_later(window, monkeypatch):
-    view = _start(window, group=None)
+    view = start(window, group=None)
     enter_round(view)
     FakeDialogs(monkeypatch)
     monkeypatch.setattr(main_window.OfflineGameReminderDialog, "exec", lambda self: True)
@@ -233,7 +174,7 @@ def test_loaded_early_ended_game_is_read_only(window, monkeypatch, tmp_path):
 
 
 def test_old_elo_badges_do_not_leak_into_a_resumed_game(window):
-    _start(window)
+    start(window)
     window._last_elo_deltas = [{"name": "A", "delta": 50}]
     window._on_home()
     window._on_resume_game()
@@ -241,7 +182,7 @@ def test_old_elo_badges_do_not_leak_into_a_resumed_game(window):
 
 
 def test_normal_game_still_ends_on_its_own(window, qapp):
-    view = _start(window, names=("A", "B", "C", "D", "E", "F"))
+    view = start(window, names=("A", "B", "C", "D", "E", "F"))
     for _ in range(10):
         enter_round(view)
     qapp.processEvents()

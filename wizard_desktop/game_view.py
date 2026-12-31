@@ -27,6 +27,7 @@ from game_control import (
     RoundResult,
     RoundEvents,
     GAME_MODE_ANNIVERSARY,
+    MIN_PLAYERS,
 )
 from style import (
     ACCENT,
@@ -181,6 +182,7 @@ class MplCanvas(FigureCanvasQTAgg):
 
         rounds = game.round_indices
         n_rounds = len(rounds)
+        seats = game.original_seats
 
         # ── Detect overlapping segments ────────────────────────────────────
         # overlap_rank[(player_i, round_r)] = rank of this player in the overlap
@@ -199,7 +201,7 @@ class MplCanvas(FigureCanvasQTAgg):
         OVERLAP_STYLES = ["--", ":", "-."]
 
         for i, player in enumerate(game.players):
-            color = PLAYER_COLORS[i % len(PLAYER_COLORS)]
+            color = PLAYER_COLORS[seats[i] % len(PLAYER_COLORS)]
 
             if n_rounds <= 1:
                 # Only a single point – nothing to segment
@@ -705,6 +707,12 @@ class PlayerCard(QtWidgets.QFrame):
             cloud=self._cloud,
         )
 
+    def set_round_result(self, result: RoundResult) -> None:
+        """Fill in numbers, e.g. to carry them over to a rebuilt card."""
+        self._spin_said.setValue(result.said)
+        self._spin_achieved.setValue(result.achieved)
+        self.set_cloud(result.cloud)
+
     def get_current_bid(self) -> int:
         return self._spin_said.value()
 
@@ -853,6 +861,8 @@ class GameView(QtWidgets.QWidget):
     request_save_plot = QtCore.pyqtSignal()
     request_home = QtCore.pyqtSignal()
     round_submitted = QtCore.pyqtSignal(object)  # RoundEvents
+    game_changed = QtCore.pyqtSignal()  # undo or a removed player
+    player_removed = QtCore.pyqtSignal(str)  # name
     game_ended_early = QtCore.pyqtSignal()
     settings_changed = QtCore.pyqtSignal()
 
@@ -944,18 +954,6 @@ class GameView(QtWidgets.QWidget):
         self._cards_layout.setContentsMargins(0, 0, 0, 0)
         self._cards_layout.setSpacing(8)
 
-        for i, player in enumerate(self.game.players):
-            color = PLAYER_COLORS[i % len(PLAYER_COLORS)]
-            card = PlayerCard(
-                player.name,
-                color,
-                avatar=player.avatar,
-                show_cloud=self._is_anniversary,
-            )
-            self._player_cards.append(card)
-            self._cards_layout.addWidget(card)
-        self._cards_layout.addStretch()
-
         scroll.setWidget(cards_widget)
         sidebar_layout.addWidget(scroll, 1)
 
@@ -1010,6 +1008,9 @@ class GameView(QtWidgets.QWidget):
         self.btn_new = self._make_action_btn(t("new"), tooltip=t("tooltip_new"))
         self.btn_new.clicked.connect(self._on_new_game)
 
+        self.btn_remove = self._make_action_btn(t("remove_player"))
+        self.btn_remove.clicked.connect(self._on_remove_player)
+
         self.btn_end_early = self._make_action_btn(t("end_early"))
         self.btn_end_early.clicked.connect(self._on_end_early)
 
@@ -1020,7 +1021,8 @@ class GameView(QtWidgets.QWidget):
         actions.addWidget(self.btn_save, 0, 1)
         actions.addWidget(self.btn_home, 1, 0)
         actions.addWidget(self.btn_new, 1, 1)
-        actions.addWidget(self.btn_end_early, 2, 0, 1, 2)
+        actions.addWidget(self.btn_remove, 2, 0)
+        actions.addWidget(self.btn_end_early, 2, 1)
         sidebar_layout.addLayout(actions)
 
         root.addWidget(sidebar)
@@ -1078,8 +1080,7 @@ class GameView(QtWidgets.QWidget):
         root.addWidget(right_wrapper, 1)
 
         # Initiale Darstellung
-        self._connect_bid_signals()
-        self._setup_tab_order()
+        self._rebuild_cards()
         self._refresh_scores()
         self.canvas.redraw(self.game)
 
@@ -1192,20 +1193,81 @@ class GameView(QtWidgets.QWidget):
     def _on_undo(self) -> None:
         from dialogs import WarningDialog
 
-        dlg = WarningDialog(self, t("undo_confirm"))
-        if dlg.exec():
-            self.game.undo_round()
+        back = self.game.undo_brings_back
+        if back is None:
+            dlg = WarningDialog(self, t("undo_confirm"))
+        else:
+            dlg = WarningDialog(self, t("undo_remove_confirm", name=back.name))
+        if not dlg.exec():
+            return
+        entries = self._entries()
+        if not self.game.undo():
+            return
+        if back is not None:
+            # Same round as before, only with one more player: keep what the
+            # others have entered already.
+            entries.insert(self.game.players.index(back), RoundResult(0, 0))
+            self._rebuild_cards(entries)
+        else:
             self.chk_bomb.setChecked(False)
-            self._refresh_scores()
-            self.canvas.redraw(self.game)
+        self._refresh_scores()
+        self.canvas.redraw(self.game)
+        self.game_changed.emit()
+
+    def _entries(self) -> List[RoundResult]:
+        """The numbers currently typed in, by seat."""
+        return [card.get_round_result() for card in self._player_cards]
+
+    def _on_remove_player(self) -> None:
+        """Take somebody who has to leave out of the running game."""
+        from dialogs import RemovePlayerDialog
+
+        if not self.game.can_remove_player:
+            return
+        dlg = RemovePlayerDialog(self, self.game)
+        if not dlg.exec() or dlg.seat is None:
+            return
+        name = self.game.players[dlg.seat].name
+        entries = self._entries()
+        if not self.game.remove_player(dlg.seat, keep_length=dlg.keep_length):
+            return
+        entries.pop(dlg.seat)
+        self._rebuild_cards(entries)
+        self._refresh_scores()
+        self.canvas.redraw(self.game)
+        self.game_changed.emit()
+        self.player_removed.emit(name)
+
+    def _rebuild_cards(self, entries: Optional[List[RoundResult]] = None) -> None:
+        """Create one card per player, optionally with numbers filled in."""
+        while self._cards_layout.count():
+            widget = self._cards_layout.takeAt(0).widget()
+            if widget is not None:
+                widget.hide()
+                widget.deleteLater()
+        self._player_cards.clear()
+
+        seats = self.game.original_seats
+        for i, player in enumerate(self.game.players):
+            card = PlayerCard(
+                player.name,
+                PLAYER_COLORS[seats[i] % len(PLAYER_COLORS)],
+                avatar=player.avatar,
+                show_cloud=self._is_anniversary,
+            )
+            if entries is not None:
+                card.set_round_result(entries[i])
+            self._player_cards.append(card)
+            self._cards_layout.addWidget(card)
+        self._cards_layout.addStretch()
+        self._connect_bid_signals()
+        self._setup_tab_order()
 
     def _has_open_entries(self) -> bool:
         """True when numbers were typed in for a round that isn't completed."""
-        for card in self._player_cards:
-            result = card.get_round_result()
-            if result.said or result.achieved or result.cloud:
-                return True
-        return self.chk_bomb.isChecked()
+        return self.chk_bomb.isChecked() or any(
+            r.said or r.achieved or r.cloud for r in self._entries()
+        )
 
     def _on_end_early(self) -> None:
         """Finish the game now, after spelling out what that means."""
@@ -1289,6 +1351,12 @@ class GameView(QtWidgets.QWidget):
         self.chk_bomb.setEnabled(not over)
         self.lbl_bid_counter.setVisible(not over)
         self.btn_undo.setEnabled(self.game.can_undo)
+        self.btn_remove.setEnabled(self.game.can_remove_player)
+        self.btn_remove.setToolTip(
+            t("remove_min_players")
+            if self.game.num_players <= MIN_PLAYERS
+            else t("tooltip_remove_player")
+        )
         self.btn_end_early.setEnabled(self.game.can_end_early)
         self.btn_end_early.setToolTip(
             t("end_early_need_round")
@@ -1367,6 +1435,7 @@ class GameView(QtWidgets.QWidget):
         self.btn_home.setToolTip(t("tooltip_home"))
         self.btn_new.setText(t("new"))
         self.btn_new.setToolTip(t("tooltip_new"))
+        self.btn_remove.setText(t("remove_player"))
         self.btn_end_early.setText(t("end_early"))
         self.btn_settings.setToolTip(t("tooltip_settings"))
         self.lbl_bid_warning.setText(t("bid_warning"))
@@ -1389,29 +1458,8 @@ class GameView(QtWidgets.QWidget):
         """Ersetzt das aktuelle Spielobjekt und aktualisiert die UI."""
         self.game = new_game
 
-        # Karten neu aufbauen
-        for card in self._player_cards:
-            self._cards_layout.removeWidget(card)
-            card.deleteLater()
-        self._player_cards.clear()
-
-        stretch = self._cards_layout.takeAt(0)  # entferne den alten Stretch
-
-        for i, player in enumerate(self.game.players):
-            color = PLAYER_COLORS[i % len(PLAYER_COLORS)]
-            card = PlayerCard(
-                player.name,
-                color,
-                avatar=player.avatar,
-                show_cloud=self._is_anniversary,
-            )
-            self._player_cards.append(card)
-            self._cards_layout.addWidget(card)
-        self._cards_layout.addStretch()
-
+        self._rebuild_cards()
         self.chk_bomb.setChecked(False)
         self.chk_bomb.setVisible(self._is_anniversary)
-        self._connect_bid_signals()
-        self._setup_tab_order()
         self._refresh_scores()
         self.canvas.redraw(self.game)

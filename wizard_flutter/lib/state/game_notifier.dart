@@ -121,10 +121,23 @@ class GameNotifier extends ChangeNotifier {
     return true;
   }
 
-  bool undoRound() {
+  /// Take back the last step: a removed player or the last round.
+  bool undo() {
     if (_game == null || !_game!.canUndo) return false;
-    _game = _game!.undoRound();
+    _game = _game!.undo();
     notifyListeners();
+    // Otherwise a killed app would resume with the step still in place.
+    savePaused();
+    return true;
+  }
+
+  /// Take a player out of the running game (see [GameControl.removePlayer]).
+  bool removePlayer(int seat, {required bool keepLength}) {
+    final game = _game;
+    if (game == null || !game.canRemovePlayer) return false;
+    _game = game.removePlayer(seat, keepLength: keepLength);
+    notifyListeners();
+    savePaused();
     return true;
   }
 

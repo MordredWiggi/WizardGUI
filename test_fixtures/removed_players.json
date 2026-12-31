@@ -1,0 +1,238 @@
+{
+ "description": "Save written by the desktop app after two players had left. Checked by the desktop and the Android tests.",
+ "game": {
+  "players": [
+   {
+    "name": "Anna",
+    "avatar": "🧙‍♀️",
+    "rounds": [
+     {
+      "said": 1,
+      "achieved": 1
+     },
+     {
+      "said": 2,
+      "achieved": 2
+     },
+     {
+      "said": 3,
+      "achieved": 3
+     },
+     {
+      "said": 4,
+      "achieved": 4
+     },
+     {
+      "said": 5,
+      "achieved": 5
+     },
+     {
+      "said": 6,
+      "achieved": 6
+     },
+     {
+      "said": 7,
+      "achieved": 7
+     },
+     {
+      "said": 8,
+      "achieved": 8
+     }
+    ]
+   },
+   {
+    "name": "Cléo",
+    "avatar": "🧚‍♀️",
+    "rounds": [
+     {
+      "said": 0,
+      "achieved": 0
+     },
+     {
+      "said": 1,
+      "achieved": 0
+     },
+     {
+      "said": 0,
+      "achieved": 0
+     },
+     {
+      "said": 1,
+      "achieved": 0
+     },
+     {
+      "said": 1,
+      "achieved": 0
+     },
+     {
+      "said": 0,
+      "achieved": 0
+     },
+     {
+      "said": 1,
+      "achieved": 0
+     },
+     {
+      "said": 0,
+      "achieved": 0
+     }
+    ]
+   },
+   {
+    "name": "Dora",
+    "avatar": "🧝‍♀️",
+    "rounds": [
+     {
+      "said": 1,
+      "achieved": 0
+     },
+     {
+      "said": 0,
+      "achieved": 0
+     },
+     {
+      "said": 1,
+      "achieved": 0
+     },
+     {
+      "said": 0,
+      "achieved": 0
+     },
+     {
+      "said": 0,
+      "achieved": 0
+     },
+     {
+      "said": 1,
+      "achieved": 0
+     },
+     {
+      "said": 0,
+      "achieved": 0
+     },
+     {
+      "said": 1,
+      "achieved": 0
+     }
+    ]
+   }
+  ],
+  "round_number": 8,
+  "initial_dealer_index": 2,
+  "game_mode": "standard",
+  "total_rounds": 15,
+  "removed_players": [
+   {
+    "player": {
+     "name": "Ben",
+     "avatar": "🧙‍♂️",
+     "rounds": [
+      {
+       "said": 1,
+       "achieved": 0
+      },
+      {
+       "said": 0,
+       "achieved": 0
+      },
+      {
+       "said": 1,
+       "achieved": 0
+      },
+      {
+       "said": 0,
+       "achieved": 0
+      }
+     ]
+    },
+    "seat": 1,
+    "after_round": 4,
+    "initial_dealer_index": 3,
+    "total_rounds": null
+   },
+   {
+    "player": {
+     "name": "Emil",
+     "avatar": "🧛‍♂️",
+     "rounds": [
+      {
+       "said": 0,
+       "achieved": 0
+      },
+      {
+       "said": 1,
+       "achieved": 0
+      },
+      {
+       "said": 0,
+       "achieved": 0
+      },
+      {
+       "said": 1,
+       "achieved": 0
+      },
+      {
+       "said": 1,
+       "achieved": 0
+      },
+      {
+       "said": 0,
+       "achieved": 0
+      },
+      {
+       "said": 1,
+       "achieved": 0
+      }
+     ]
+    },
+    "seat": 3,
+    "after_round": 7,
+    "initial_dealer_index": 1,
+    "total_rounds": null
+   }
+  ]
+ },
+ "expected": {
+  "total_rounds": 15,
+  "dealer": "Cléo",
+  "original_seats": [
+   0,
+   2,
+   3
+  ],
+  "scores": {
+   "Anna": 520,
+   "Cléo": 40,
+   "Dora": 40
+  },
+  "undo_after_one_round": "Emil",
+  "submission": {
+   "game_mode": "standard",
+   "num_players": 3,
+   "played_at": "x",
+   "players": [
+    {
+     "name": "Anna",
+     "final_score": 520,
+     "correct_bids": 8,
+     "total_rounds": 8,
+     "rank": 1
+    },
+    {
+     "name": "Cléo",
+     "final_score": 40,
+     "correct_bids": 4,
+     "total_rounds": 8,
+     "rank": 2
+    },
+    {
+     "name": "Dora",
+     "final_score": 40,
+     "correct_bids": 4,
+     "total_rounds": 8,
+     "rank": 2
+    }
+   ]
+  }
+ }
+}

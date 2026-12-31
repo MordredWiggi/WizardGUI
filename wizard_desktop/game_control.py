@@ -26,6 +26,7 @@ GAME_MODE_ANNIVERSARY = "anniversary"
 # ---------------------------------------------------------------------------
 
 DECK_SIZE = 60
+MIN_PLAYERS = 2
 
 
 def default_total_rounds(num_players: int) -> int:
@@ -38,7 +39,14 @@ def default_total_rounds(num_players: int) -> int:
 
 
 def planned_rounds(game_data: dict) -> int:
-    """Number of rounds a serialised game is meant to last."""
+    """Number of rounds a serialised game is meant to last.
+
+    Normally given by the number of players. A stored "total_rounds" overrides
+    it: the group kept the original length after somebody had left.
+    """
+    override = game_data.get("total_rounds")
+    if isinstance(override, int) and override > 0:
+        return override
     return default_total_rounds(len(game_data.get("players") or []))
 
 
@@ -223,6 +231,34 @@ class RoundEvents:
 
 
 # ---------------------------------------------------------------------------
+# Players who left
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class RemovedPlayer:
+    """A player who left mid-game, plus what is needed to undo that.
+
+    Only kept for undo: removed players take no part in scores, results or ELO.
+    """
+
+    player: Player
+    seat: int  # position in the player list at that moment
+    after_round: int
+    initial_dealer_index: int  # value before the removal
+    total_rounds: Optional[int]  # length override before the removal
+
+    def to_dict(self) -> dict:
+        return {
+            "player": self.player.to_dict(),
+            "seat": self.seat,
+            "after_round": self.after_round,
+            "initial_dealer_index": self.initial_dealer_index,
+            "total_rounds": self.total_rounds,
+        }
+
+
+# ---------------------------------------------------------------------------
 # GameControl
 # ---------------------------------------------------------------------------
 
@@ -250,6 +286,10 @@ class GameControl:
         # Set when the players stopped before the last round. The game is final
         # from then on: no more rounds and no undo.
         self.ended_early: bool = False
+        # Set when the group kept the original length after a player had left;
+        # None means the usual length for the number of players.
+        self.total_rounds_override: Optional[int] = None
+        self.removed_players: List[RemovedPlayer] = []
         # Jubiläumsedition: one entry per completed round — True when the bomb
         # was played, i.e. one trick of that round counted for nobody.
         self.bombs: List[bool] = []
@@ -272,7 +312,7 @@ class GameControl:
     @property
     def total_rounds(self) -> int:
         """Total number of rounds in the game (round 0 doesn't count)."""
-        return default_total_rounds(self.num_players)
+        return self.total_rounds_override or default_total_rounds(self.num_players)
 
     @property
     def is_game_over(self) -> bool:
@@ -291,7 +331,42 @@ class GameControl:
 
     @property
     def can_undo(self) -> bool:
-        return self.round_number > 0 and not self.ended_early
+        return not self.ended_early and (
+            self.round_number > 0 or self.undo_brings_back is not None
+        )
+
+    @property
+    def undo_brings_back(self) -> Optional[Player]:
+        """The player that the next undo returns to the game, if any.
+
+        Undo goes back step by step: a removal is undone before the rounds that
+        were played before it.
+        """
+        if not self.removed_players or self.ended_early:
+            return None
+        last = self.removed_players[-1]
+        return last.player if last.after_round == self.round_number else None
+
+    @property
+    def can_remove_player(self) -> bool:
+        return self.num_players > MIN_PLAYERS and not self.is_game_over
+
+    @property
+    def total_rounds_after_removal(self) -> int:
+        """Length of a normal game with one player less."""
+        return default_total_rounds(self.num_players - 1)
+
+    @property
+    def original_seats(self) -> List[int]:
+        """Seat of every player at the start of the game.
+
+        Colours are assigned by this, so nobody changes colour (in the chart or
+        on the cards) when somebody else leaves.
+        """
+        seats = list(range(self.num_players + len(self.removed_players)))
+        for removed in self.removed_players:
+            seats.pop(removed.seat)
+        return seats
 
     @property
     def completion_percent(self) -> int:
@@ -403,8 +478,50 @@ class GameControl:
         self.ended_early = True
         return True
 
+    def remove_player(self, seat: int, keep_length: bool = False) -> bool:
+        """Take a player out of the running game.
+
+        The others keep their scores and play on, either to the end of a normal
+        game with one player less or, with ``keep_length``, for as many rounds
+        as planned before.
+        """
+        if not self.can_remove_player or not 0 <= seat < self.num_players:
+            return False
+        dealer = self.current_dealer_index
+        length = self.total_rounds
+        self.removed_players.append(
+            RemovedPlayer(
+                player=self.players[seat],
+                seat=seat,
+                after_round=self.round_number,
+                initial_dealer_index=self.initial_dealer_index,
+                total_rounds=self.total_rounds_override,
+            )
+        )
+        self.players.pop(seat)
+        # The dealer stays the same person. If the dealer left, the next player
+        # in seating order takes over, who now sits at the same index.
+        if seat < dealer:
+            dealer -= 1
+        self.initial_dealer_index = (dealer - self.round_number) % self.num_players
+        normal = default_total_rounds(self.num_players)
+        self.total_rounds_override = (
+            length if keep_length and length != normal else None
+        )
+        return True
+
+    def undo(self) -> bool:
+        """Take back the last step: a removed player or the last round."""
+        if self.undo_brings_back is None:
+            return self.undo_round()
+        last = self.removed_players.pop()
+        self.players.insert(last.seat, last.player)
+        self.initial_dealer_index = last.initial_dealer_index
+        self.total_rounds_override = last.total_rounds
+        return True
+
     def undo_round(self) -> bool:
-        if self.can_undo:
+        if self.can_undo and self.round_number > 0:
             for player in self.players:
                 player.undo_round()
             if self.bombs:
@@ -426,7 +543,20 @@ class GameControl:
             d["bombs"] = list(self.bombs)
         if self.ended_early:
             d["ended_early"] = True
+        if self.total_rounds_override:
+            d["total_rounds"] = self.total_rounds_override
+        if self.removed_players:
+            d["removed_players"] = [r.to_dict() for r in self.removed_players]
         return d
+
+    @staticmethod
+    def _replay_rounds(player: Player, rounds: List[dict], game_mode: str) -> None:
+        for rd in rounds:
+            result = RoundResult.from_dict(rd)
+            if game_mode == GAME_MODE_MULTIPLICATIVE:
+                player.apply_round_multiplicative(result)
+            else:
+                player.apply_round(result)
 
     @classmethod
     def from_dict(cls, data: dict) -> "GameControl":
@@ -442,13 +572,27 @@ class GameControl:
         )
         # Players are freshly created; rebuild from saved rounds
         for player, pd in zip(game.players, data["players"]):
-            for rd in pd["rounds"]:
-                result = RoundResult.from_dict(rd)
-                if game_mode == GAME_MODE_MULTIPLICATIVE:
-                    player.apply_round_multiplicative(result)
-                else:
-                    player.apply_round(result)
+            cls._replay_rounds(player, pd["rounds"], game_mode)
         game.round_number = data["round_number"]
         game.bombs = [bool(b) for b in data.get("bombs", [])]
         game.ended_early = bool(data.get("ended_early", False))
+        if data.get("total_rounds"):
+            game.total_rounds_override = planned_rounds(data)
+        for entry in data.get("removed_players") or []:
+            pd = entry["player"]
+            player = Player(
+                name=pd["name"],
+                avatar=pd.get("avatar", "🧙‍♂️"),
+                initial_score=100 if game_mode == GAME_MODE_MULTIPLICATIVE else 0,
+            )
+            cls._replay_rounds(player, pd["rounds"], game_mode)
+            game.removed_players.append(
+                RemovedPlayer(
+                    player=player,
+                    seat=entry["seat"],
+                    after_round=entry["after_round"],
+                    initial_dealer_index=entry["initial_dealer_index"],
+                    total_rounds=entry.get("total_rounds"),
+                )
+            )
         return game
